@@ -134,7 +134,6 @@ void gameloop(void) {
 
   fps_timer += delta * 1000;
   if(fps_timer >= 1000) {
-    // dlog_debug("num drawcalls: %i", ms_num_drawcalls());
     char t[64];
     sprintf(t, "DVD example :: num drawcalls: %i", ms_num_drawcalls());
     msapp_window_set_title(t);

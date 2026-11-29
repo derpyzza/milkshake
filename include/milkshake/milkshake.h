@@ -202,6 +202,18 @@ typedef enum ms_vert_attr_kinds {
   MS_VERTKIND_COUNT
 } ms_vert_attr_kinds;
 
+static const char* ms_vert_attr_names[MS_VERTKIND_COUNT] = {
+	"INVALID",
+	"POSITION",
+	"NORMAL",
+	"TANGENT",
+	"TEXCOORD_N",
+	"COLOUR_N",
+	"JOINTS_N",
+	"WEIGHTS_N",
+	"CUSTOM_N"
+};
+
 typedef enum ms_cull_mode {
   MS_CullMode_None,
   MS_CullMode_Back,
@@ -328,11 +340,12 @@ typedef struct ms_vertex_attrib {
 	int type;
 	bool normalized;
 	isize offset; // byte offset within this attrib's vbo
+
 	// used for attribs that can have multiple copies
 	// such as the MS_VertKind_Colour_N attrib, in order
 	// to distinguish Colour_0 from Colour_1 from Colour_N
 	// etc.
-	int attr_id;
+	int set_id;
 
 	// NOTE:
 	// this field is totally optional and is a convenience feature
@@ -396,7 +409,7 @@ static const ms_vertex_layout MS_VERTLAYOUT_POSCOL = {
 			.type = GL_FLOAT,
 			.normalized = false,
 			.offset = 3 * sizeof(float),
-			.attr_id = 0,
+			.set_id = 0,
 			.attr_kind = MS_VertKind_Colour_N,
 		}
 	}
@@ -423,7 +436,7 @@ static const ms_vertex_layout MS_VERTLAYOUT_POSUV = {
 			.type = GL_FLOAT,
 			.normalized = false,
 			.offset = 3 * sizeof(float),
-			.attr_id = 0,
+			.set_id = 0,
 			.attr_kind = MS_VertKind_TexCoord_N,
 		}
 	}
@@ -450,7 +463,7 @@ static const ms_vertex_layout MS_VERTLAYOUT_POSUVCOL = {
 			.type = GL_FLOAT,
 			.normalized = false,
 			.offset = 3 * sizeof(float),
-			.attr_id = 0,
+			.set_id = 0,
 			.attr_kind = MS_VertKind_TexCoord_N,
 		},
 		{
@@ -460,7 +473,7 @@ static const ms_vertex_layout MS_VERTLAYOUT_POSUVCOL = {
 			.type = GL_FLOAT,
 			.normalized = false,
 			.offset = 5 * sizeof(float),
-			.attr_id = 0,
+			.set_id = 0,
 			.attr_kind = MS_VertKind_Colour_N,
 		}
 	}
@@ -479,7 +492,7 @@ static const ms_vertex_layout MS_VERTLAYOUT_LIT = {
 			.type = GL_FLOAT,
 			.normalized = false,
 			.offset = 0,
-			.attr_id = 0,
+			.set_id = 0,
 			.attr_kind = MS_VertKind_Position,
 		},
 		// normal, vec3f
@@ -500,7 +513,7 @@ static const ms_vertex_layout MS_VERTLAYOUT_LIT = {
 			.type = GL_FLOAT,
 			.normalized = false,
 			.offset = 6 * sizeof(float),
-			.attr_id = 0,
+			.set_id = 0,
 			.attr_kind = MS_VertKind_TexCoord_N,
 		},
 		// colour, vec4f
@@ -511,7 +524,7 @@ static const ms_vertex_layout MS_VERTLAYOUT_LIT = {
 			.type = GL_FLOAT,
 			.normalized = false,
 			.offset = 8 * sizeof(float),
-			.attr_id = 0,
+			.set_id = 0,
 			.attr_kind = MS_VertKind_Colour_N,
 		}
 	}
@@ -550,7 +563,7 @@ static const ms_vertex_layout MS_VERTLAYOUT_SKINNED = {
 			.type = GL_FLOAT,
 			.normalized = false,
 			.offset = 6 * sizeof(float),
-			.attr_id = 0,
+			.set_id = 0,
 			.attr_kind = MS_VertKind_TexCoord_N,
 		},
 		// colour, vec4f
@@ -561,7 +574,7 @@ static const ms_vertex_layout MS_VERTLAYOUT_SKINNED = {
 			.type = GL_FLOAT,
 			.normalized = true,
 			.offset = 8 * sizeof(float),
-			.attr_id = 0,
+			.set_id = 0,
 			.attr_kind = MS_VertKind_Colour_N,
 		},
 		// joints, vec4i
@@ -572,7 +585,7 @@ static const ms_vertex_layout MS_VERTLAYOUT_SKINNED = {
 			.type = GL_INT,
 			.normalized = false,
 			.offset = 12 * sizeof(float),
-			.attr_id = 0,
+			.set_id = 0,
 			.attr_kind = MS_VertKind_Joints_N,
 		},
 		// weights, vec4f
@@ -583,7 +596,7 @@ static const ms_vertex_layout MS_VERTLAYOUT_SKINNED = {
 			.type = GL_FLOAT,
 			.normalized = true,
 			.offset = 12 * sizeof(float) + 4 * sizeof(int),
-			.attr_id = 0,
+			.set_id = 0,
 			.attr_kind = MS_VertKind_Weights_N,
 		},
 	}

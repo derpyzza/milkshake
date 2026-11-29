@@ -191,7 +191,7 @@ static const ms_vertex_layout MS2D_VERTLAYOUT_SPRITE = {
       .type = GL_FLOAT,
       .normalized = false,
       .offset = 2 * sizeof(float),
-			.attr_id = 0,
+			.set_id = 0,
       .attr_kind = MS_VertKind_TexCoord_N,
     },
     {
@@ -200,7 +200,7 @@ static const ms_vertex_layout MS2D_VERTLAYOUT_SPRITE = {
       .type = GL_UNSIGNED_BYTE,
       .normalized = true,
       .offset = 4 * sizeof(float),
-			.attr_id = 0,
+			.set_id = 0,
       .attr_kind = MS_VertKind_Colour_N,
     },
   }

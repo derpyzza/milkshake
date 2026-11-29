@@ -155,14 +155,26 @@ void ms_vao_attach_vbo(int index, ms_vao vao, ms_buffer buffer, ms_vertex_layout
 		if(attr->vbo != index) continue;
 
 		glEnableVertexAttribArray(attr->loc);
-		glVertexAttribPointer(
-		  attr->loc,
-		  attr->size,
-		  attr->type,
-		  attr->normalized,
-		  layout.strides[index],
-		  (const void*) attr->offset
-		);
+		if (attr->type == GL_UNSIGNED_INT || attr->type == GL_INT ||
+    attr->type == GL_UNSIGNED_SHORT || attr->type == GL_SHORT ||
+    attr->type == GL_UNSIGNED_BYTE || attr->type == GL_BYTE) {
+			glVertexAttribIPointer(
+			  attr->loc,
+			  attr->size,
+			  attr->type,
+			  layout.strides[index],
+			  (const void*) attr->offset
+			);
+		} else {
+			glVertexAttribPointer(
+			  attr->loc,
+			  attr->size,
+			  attr->type,
+			  attr->normalized,
+			  layout.strides[index],
+			  (const void*) attr->offset
+			);
+		}
 	}
 }
 
