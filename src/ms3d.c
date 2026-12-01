@@ -2,9 +2,6 @@
 #include "cgltf/cgltf.h"
 #include "libderp/derp.h"
 #include "milkshake/milkshake.h"
-#include <cglm/struct/affine2d.h>
-#include <cglm/struct/euler.h>
-#include <cglm/struct/quat.h>
 
 #define MAX_MESHES 128
 int mesh_offsets[MAX_MESHES];
@@ -110,8 +107,12 @@ cgltf_data* load_gltf_data ( const char *path, d_allocator * alloc ) {
 
 static const ms3d_model_opts default_opts = {
     .layout = MS_VERTLAYOUT_POSUVCOL,
-    .mat_callback = NULL,
+    .vert_cb = NULL,
+    .vert_cb_data = NULL,
+    .mat_cb = NULL,
     .mat_cb_data = NULL,
+
+    .texture_path = NULL,
 
     .load_anims = false,
     .load_skins = false
@@ -170,7 +171,9 @@ bool ms3d_load_model(ms3d_model_data *m, const char *path, d_allocator alloc, co
     };
 
     m->meshes = dalloc_calloc(ctx.alloc, m->num_meshes, sizeof(ms3d_mesh));
+
     m->nodes  = dalloc_calloc(ctx.alloc, m->num_nodes,  sizeof(ms3d_node));
+
     if(m->num_textures > 0) {
         m->textures = dalloc_calloc(ctx.alloc, m->num_textures, sizeof(ms_texture)); 
         // load textures
@@ -179,14 +182,6 @@ bool ms3d_load_model(ms3d_model_data *m, const char *path, d_allocator alloc, co
 
     if(m->num_materials > 0) {
         m->materials = dalloc_calloc(ctx.alloc, m->num_materials, sizeof(void*));
-        // load materials
-        if(opts->mat_callback) {
-            opts->mat_callback(data->materials, opts->mat_cb_data);
-        } else {
-            dlog_warn(
-                "model %s has materials, but no callback assigned. skipping loading materials", path
-            );
-        }
     }
 
     // load all the mesh data and such into the model
@@ -465,7 +460,6 @@ ms_sampler load_sampler_data ( const cgltf_sampler * samp ) {
 }
 
 void load_tex_data  (struct mod_ctx ctx) {
-
     for(int i = 0; i < ctx.data->textures_count; i++) {
         const cgltf_texture * gltex = &ctx.data->textures[i];
         const cgltf_image * image = gltex->image;
@@ -534,28 +528,18 @@ void load_tex_data  (struct mod_ctx ctx) {
     }
 }
 
+const ms3d_vert_data * _find_source(ms3d_vert_data * verts, isize num_attrs, ms_vert_attr_kinds kind, int set_id) {
 
-struct vert_data {
-    ms_vert_attr_kinds attrib;
-    int kind_index;
-    dstr name;
-    float * _floats;
-    uint  * _uints;
-    // for custom vertex attributes
-    isize num_comps; bool is_float;
-};
-
-const struct vert_data * _find_source(struct vert_data * verts, isize num_attrs, ms_vert_attr_kinds kind, int set_id) {
     for(int i = 0; i < num_attrs; i++) {
-        const struct vert_data * out = &verts[i];
-        if(out->attrib == kind && out->kind_index == set_id) {
+        const ms3d_vert_data * out = &verts[i];
+        if(out->attrib == kind && out->set_idx == set_id) {
             return out;
         }
     }
     return NULL;
 }
 
-void _pack_attr(u8* buffer, isize stride, const struct vert_data * vdata, const ms_vertex_attrib* attr, isize num_attrs) {
+void _pack_attr(u8* buffer, isize stride, const ms3d_vert_data * vdata, const ms_vertex_attrib* attr, isize num_attrs) {
     for (isize v = 0; v < num_attrs; v++) {
         u8* dptr = buffer + v * stride;
         for (int c = 0; c < attr->size; c++) {
@@ -564,11 +548,11 @@ void _pack_attr(u8* buffer, isize stride, const struct vert_data * vdata, const 
             uint u = 0;
             if (vdata && c < vdata->num_comps) {
                 if (vdata->is_float) {
-                    f = vdata->_floats[v*vdata->num_comps + c];
+                    f = vdata->data._floats[v*vdata->num_comps + c];
                     u = (uint)f;
                 }
                 else {
-                    u = vdata->_uints [v*vdata->num_comps + c];
+                    u = vdata->data._uints [v*vdata->num_comps + c];
                     f = (float)u;
                 }
             } else if (attr->attr_kind == MS_VertKind_Colour_N) {
@@ -602,7 +586,7 @@ void _pack_attr(u8* buffer, isize stride, const struct vert_data * vdata, const 
     }
 }
 
-bool upload_mesh(ms3d_mesh* mesh, const ms_vertex_layout layout, struct vert_data * verts, isize num_attrs, uint* indices, d_allocator alloc) {
+bool _upload_mesh(ms3d_mesh* mesh, const ms_vertex_layout layout, ms3d_vert_data * verts, isize num_attrs, uint* indices, d_allocator alloc) {
     if(!mesh) {
         dlog_error("[MESH] mesh is null");
         return false;
@@ -632,7 +616,7 @@ bool upload_mesh(ms3d_mesh* mesh, const ms_vertex_layout layout, struct vert_dat
     glBindVertexArray(mesh->vao.id);
 
     if(mesh->num_indices > 0) {
-        ms_buffer ebo = ms_create_buffer(MS_BufferType_Index, MS_BufferUsage_StaticDraw, mesh->num_indices * sizeof(uint), indices);
+        mesh->ebo = ms_create_buffer(MS_BufferType_Index, MS_BufferUsage_StaticDraw, mesh->num_indices * sizeof(uint), indices);
         ms_vao_attach_ebo(mesh->vao, mesh->ebo);
     }
 
@@ -642,10 +626,9 @@ bool upload_mesh(ms3d_mesh* mesh, const ms_vertex_layout layout, struct vert_dat
 
         // pack attribute arrays into single buffer per vbo
         for(int attr_id = 0; attr_id < layout.num_attribs; attr_id++) {
-            dlog_debug("[MESH] packing attr %s...", ms_vert_attr_names[layout.attribs[attr_id].attr_kind]);
             const ms_vertex_attrib* attr = &layout.attribs[attr_id];
             if (attr->vbo != vbo_id) continue;
-            const struct vert_data* src = _find_source(verts, num_attrs, attr->attr_kind, attr->set_id);
+            const ms3d_vert_data* src = _find_source(verts, num_attrs, attr->attr_kind, attr->set_id);
             _pack_attr(buf + attr->offset, stride, src, attr, mesh->num_verts);
         }
 
@@ -671,7 +654,7 @@ void _norm_weights(float * vp, isize num_verts) {
     }
 }
 
-bool _read_attr(const cgltf_accessor * acc, d_allocator alloc, bool is_float, int num_comps, struct vert_data* out) {
+bool _read_attr(const cgltf_accessor * acc, d_allocator alloc, bool is_float, int num_comps, ms3d_vert_data* out) {
     isize num_verts = acc->count;
     isize src_comps = cgltf_num_components(acc->type);
     out->num_comps = num_comps;
@@ -681,40 +664,39 @@ bool _read_attr(const cgltf_accessor * acc, d_allocator alloc, bool is_float, in
         float* p = dalloc_calloc(alloc, num_verts * num_comps, sizeof(float));
         for (isize v = 0; v < num_verts; v++) {
             if (!cgltf_accessor_read_float(acc, v, &p[v*num_comps], num_comps)) {
-                out->_floats = p;
+                out->data._floats = p;
                 return false;
             }
             for (isize c = src_comps; c < num_comps; c++) {
                 p[v*num_comps + c] = 1.0f; // RGB -> RGBA
             }
         }
-        out->_floats = p;
+        out->data._floats = p;
     } else {
         uint* p = dalloc_calloc(alloc, num_verts * num_comps, sizeof(uint));
         for (isize v = 0; v < num_verts; v++) {
             if (!cgltf_accessor_read_uint(acc, v, &p[v*num_comps], src_comps)) {
-                out->_uints = p;
+                out->data._uints = p;
                 return false;
             }
         }
-        out->_uints = p;
+        out->data._uints = p;
     }
     return true;
 }
 
-bool _validate_layout(dstr name, ms_vertex_layout layout, struct vert_data* verts, isize num_attrs) {
+bool _validate_layout(dstr name, ms_vertex_layout layout, ms3d_vert_data* verts, isize num_attrs) {
     for(int i = 0; i < layout.num_attribs; i++) {
         bool has_attr = false;
         for(int j = 0; j < num_attrs; j++) {
             if(layout.attribs[i].attr_kind == verts[j].attrib) {
-                dlog_debug("[MESH] %.*s HAS attribute %s!", dstr_fmt(name), ms_vert_attr_names[layout.attribs[i].attr_kind]);
                 has_attr = true;
                 break;
             }
         }
 
         if(!has_attr) {
-            dlog_error("[MESH] %.*s requires attribute that input mesh does not have", dstr_fmt(name));
+            dlog_error("[MESH] %.*s requires attribute [%s] that input mesh does not have", dstr_fmt(name), ms_vert_attr_names[layout.attribs[i].attr_kind]);
             return false;
         }
     }
@@ -722,8 +704,8 @@ bool _validate_layout(dstr name, ms_vertex_layout layout, struct vert_data* vert
 }
 
 void load_mesh_data (struct mod_ctx ctx, ms_vertex_layout layout) {
-    d_arena vert_arena = darena_init(512, ctx.alloc);
     // temporary allocator
+    d_arena vert_arena = darena_init(256*sizeof(void*), ctx.alloc);
     d_allocator vert_alloc = darena_make_allocator(&vert_arena);
 
     int mesh_index = 0;
@@ -756,7 +738,7 @@ void load_mesh_data (struct mod_ctx ctx, ms_vertex_layout layout) {
 
             cmesh->num_verts = num_verts;
 
-            struct vert_data * verts = dalloc_calloc(vert_alloc, num_attrs, sizeof(struct vert_data));
+            ms3d_vert_data * verts = dalloc_calloc(vert_alloc, num_attrs, sizeof(ms3d_vert_data));
             uint  * indices = NULL;
             if(prim->indices != NULL) {
                 num_index = prim->indices->count; 
@@ -775,7 +757,7 @@ void load_mesh_data (struct mod_ctx ctx, ms_vertex_layout layout) {
                     continue;
                 }
 
-                struct vert_data vdata = { .kind_index = prim->attributes[a].index };
+                ms3d_vert_data vdata = { .set_idx = prim->attributes[a].index, .num_verts = num_verts };
                 bool is_float = true;
                 int comps = (int)cgltf_num_components(acc->type);
                 
@@ -820,11 +802,11 @@ void load_mesh_data (struct mod_ctx ctx, ms_vertex_layout layout) {
                     break;
                 }
                 if(!_read_attr(acc, vert_alloc, is_float, comps, &vdata)) {
-                    dlog_warn("[MESH] failed to read attribute %i, skipping", attr_type);
+                    dlog_warn("[MESH] failed to read attribute %s, skipping", ms_vert_attr_names[attr_type]);
                     continue;
                 }
                 if(attr_type == cgltf_attribute_type_weights) {
-                    _norm_weights(vdata._floats, num_verts);
+                    _norm_weights(vdata.data._floats, num_verts);
                 }
                 verts[loaded++] = vdata;
             }
@@ -834,204 +816,16 @@ void load_mesh_data (struct mod_ctx ctx, ms_vertex_layout layout) {
                 return;
             }
 
-            // NOTE: i don't feel very good about directly uploading mesh data to the
-            // GPU and then discarding it. i think i'd much prefer that this function
-            // copied the vertex data into nicer structs and then gave them to the user
-            // so that the user can do all the processing they need on the vertices
-            // and use the vertices for collision and stuff.
-            // but i'm too tired to design that split right now so i just wont.
-            upload_mesh(cmesh, layout, verts, loaded, indices, vert_alloc);
+            cmesh->num_attribs = loaded;
 
+            bool consumed = ctx.opts->vert_cb && ctx.opts->vert_cb(cmesh, verts, loaded, indices, num_index, ctx.opts->vert_cb_data);
+            if(!consumed) {
+                _upload_mesh(cmesh, layout, verts, loaded, indices, vert_alloc);
+            }
             darena_clear(&vert_arena);            
+
             mesh_index++;
         }
     }
     darena_free(&vert_arena);
-}
-
-
-ms3d_transform ms3d_trs_from_mat4 ( mat4s m ) {
-    ms3d_transform t = { 0 };
-
-    t.pos = (vec3s){{ m.col[3].x, m.col[3].y, m.col[3].z }};
-
-    vec3s col0 = (vec3s){{m.col[0].x, m.col[0].y, m.col[0].z}};
-    vec3s col1 = (vec3s){{m.col[1].x, m.col[1].y, m.col[1].z}};
-    vec3s col2 = (vec3s){{m.col[2].x, m.col[2].y, m.col[2].z}};
-
-    t.scale.x = glms_vec3_norm(col0);
-    t.scale.y = glms_vec3_norm(col1);
-    t.scale.z = glms_vec3_norm(col2);
-
-    if (t.scale.x != 0.0f) col0 = glms_vec3_scale(col0, 1.0f / t.scale.x);
-    if (t.scale.y != 0.0f) col1 = glms_vec3_scale(col1, 1.0f / t.scale.y);
-    if (t.scale.z != 0.0f) col2 = glms_vec3_scale(col2, 1.0f / t.scale.z);
-
-    mat3s rot;
-    rot.col[0] = col0;
-    rot.col[1] = col1;
-    rot.col[2] = col2;
-
-    if (glms_mat3_det(rot) < 0.0f) {
-        t.scale.x = -t.scale.x;
-        rot.col[0] = glms_vec3_negate(rot.col[0]);
-    }
-    t.rot = glms_mat3_quat(rot);
-
-    t.dirty = true;
-
-    return t;
-}
-
-mat4s ms3d_trs_to_mat4 ( ms3d_transform * t ) {
-	if (!t->dirty) {
-	 return t->matrix;
-	}
-	
-  mat4s mt, mr, ms;
-  mt = glms_translate_make(t->pos);
-  mr = glms_quat_mat4(t->rot);
-  ms = glms_scale_make(t->scale);
-
-  t->matrix = glms_mat4_mul(mt, glms_mat4_mul(mr, ms));
-  t->dirty = false;
-  return t->matrix;
-}
-
-ms3d_transform ms3d_trs_identity(void) {
-	return (ms3d_transform){
-		.pos = { 0 },
-		.scale = {{ 1, 1, 1 }},
-		.rot = glms_quat_identity(),
-		.matrix = glms_mat4_identity()
-	};
-}
-
-ms3d_transform ms3d_compose_trs ( ms3d_transform parent, ms3d_transform local ) {
-	ms3d_transform out = { 0 };
-	out.dirty = true;
-
-	out.scale = glms_vec3_mul(parent.scale, local.scale);
-
-	out.rot = glms_quat_mul(parent.rot, local.rot);
-
-	vec3s scaled = glms_vec3_mul(parent.scale, local.pos);
-	vec3s rotated = glms_quat_rotatev(parent.rot, scaled);
-	out.pos = glms_vec3_add(parent.pos, rotated);
-
-	return out;
-}
-
-void ms3d_trs_set_pos ( ms3d_transform * t, vec3s pos ) {
-	t->pos = pos;
-	t->dirty = true;
-}
-
-void ms3d_trs_set_scale ( ms3d_transform * t, vec3s scale ) {
-	t->scale = scale;
-	t->dirty = true;
-}
-
-void ms3d_trs_set_rot ( ms3d_transform * t, versors rot ) {
-	t->rot = rot;
-	t->dirty = true;
-}
-
-void ms3d_trs_translate   ( ms3d_transform * t, vec3s v ) {
-	t->pos = glms_vec3_add(t->pos, v);
-	t->dirty = true;
-}
-
-// translate `t.x` by `x`
-void ms3d_trs_translate_x ( ms3d_transform * t, f32 x ) {
-	t->pos = glms_vec3_add(t->pos, (vec3s){.x = x, .y = 0, .z = 0});
-	t->dirty = true;
-}
-// translate `t.y` by `y`
-void ms3d_trs_translate_y ( ms3d_transform * t, f32 y ) {
-	t->pos = glms_vec3_add(t->pos, (vec3s){.x = 0, .y = y, .z = 0});
-	t->dirty = true;
-}
-// translate `t.z` by `z`
-void ms3d_trs_translate_z ( ms3d_transform * t, f32 z ) {
-	t->pos = glms_vec3_add(t->pos, (vec3s){.x = 0, .y = 0, .z = z});
-	t->dirty = true;
-}
-
-void ms3d_trs_scale ( ms3d_transform * t, vec3s s ) {
-	t->scale = (vec3s){
-		.x = t->scale.x * s.x,
-		.y = t->scale.y * s.y,
-		.z = t->scale.z * s.z
-	};
-
-	t->dirty = true;
-}
-
-void ms3d_trs_scale_uni ( ms3d_transform * t, f32 s ) {
-	t->scale = glms_vec3_scale(t->scale, s);
-	t->dirty = true;
-}
-
-void ms3d_trs_set_rot_eu(ms3d_transform *t, vec3s angles) {
-    t->rot = glms_euler_xyz_quat(angles);
-    t->dirty = true;
-}
-
-void ms3d_trs_set_rot_x(ms3d_transform *t, f32 angle) {
-    t->rot = glms_quatv(angle, (vec3s){{1.0f, 0.0f, 0.0f}});
-    t->dirty = true;
-}
-
-void ms3d_trs_set_rot_y(ms3d_transform *t, f32 angle) {
-    t->rot = glms_quatv(angle, (vec3s){{0.0f, 1.0f, 0.0f}});
-    t->dirty = true;
-}
-
-void ms3d_trs_set_rot_z(ms3d_transform *t, f32 angle) {
-    t->rot = glms_quatv(angle, (vec3s){{0.0f, 0.0f, 1.0f}});
-    t->dirty = true;
-}
-
-void ms3d_trs_rotate_eu (ms3d_transform *t, vec3s angles) {
-    versors q = glms_euler_xyz_quat(angles);
-    t->rot = glms_quat_normalize(glms_quat_mul(t->rot, q));
-    t->dirty = true;
-}
-
-// rotate transform by angle on the x
-void ms3d_trs_rotate_x  ( ms3d_transform * t, f32 angle ) {
-    versors delta = glms_quatv(angle, (vec3s){{1.0f, 0.0f, 0.0f}});
-    t->rot = glms_quat_normalize(glms_quat_mul(t->rot, delta));
-    t->dirty = true;
-}
-
-// rotate transform by angle on the y
-void ms3d_trs_rotate_y  ( ms3d_transform * t, f32 angle ) {
-    versors delta = glms_quatv(angle, (vec3s){{0.0f, 1.0f, 0.0f}});
-    t->rot = glms_quat_normalize(glms_quat_mul(t->rot, delta));
-    t->dirty = true;
-}
-// rotate transform by angle on the z
-void ms3d_trs_rotate_z  ( ms3d_transform * t, f32 angle ) {
-    versors delta = glms_quatv(angle, (vec3s){{0.0f, 0.0f, 1.0f}});
-    t->rot = glms_quat_normalize(glms_quat_mul(t->rot, delta));
-    t->dirty = true;
-}
-
-void ms3d_print_trs   ( ms3d_transform t ) {
-	const char* msg =
-	"Transform: {\n"
-	"         > pos:   (%f, %f, %f)\n"
-	"         > scale: (%f, %f, %f)\n"
-	"         > rot:   (%f, %f, %f, %f)\n"
-	" } "
-	;
-
-	dlog_debug(
-	  msg
-	  , t.pos.x, t.pos.y, t.pos.z
-	  , t.scale.x, t.scale.y, t.scale.z
-	  , t.rot.x, t.rot.y, t.rot.z, t.rot.w
-	);
 }

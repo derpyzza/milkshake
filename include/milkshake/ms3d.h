@@ -2,6 +2,8 @@
 #include "libderp/derp.h"
 #include "milkshake/milkshake.h"
 
+#include "ms3d_trs.h"
+
 /*
   NOTE:
   > eventually i'd like to add a default texture that represents erroneous or incorrectly loaded textures.
@@ -29,15 +31,6 @@ typedef enum {
 	MS3D_NUM_TRACK_TYPES
 } ms3d_track_type;
 
-typedef struct ms3d_transform {
-  mat4s matrix;
-  versors rot;
-  vec3s   pos;
-  vec3s   scale;
-
-  bool dirty;
-} ms3d_transform;
-
 typedef struct ms3d_node {
   dstr name;
 
@@ -61,6 +54,7 @@ typedef struct ms3d_mesh {
 
   int mat_id;
 
+  isize num_attribs;
   isize num_verts, num_indices;
 } ms3d_mesh;
 
@@ -91,17 +85,28 @@ typedef struct ms3d_anim {
   ms3d_anim_track *tracks;
 } ms3d_anim;
 
+// helper struct that holds the data of a single vertex
+// attribute stream.
+// the reason this is a public type now is because i'd like
+// for the user to be able to extract and keep any of the
+// vertex data they want CPU side before discarding all
+// the rest of the data and shipping everything to the GPU
+// ( mainly for collision mesh data and such )
+typedef struct ms3d_vert_data {
+    dstr name;
+    ms_vert_attr_kinds attrib;
+    int set_idx;
+    union {
+        float * _floats;
+        uint  * _uints;
+    } data;
+    // for custom vertex attributes
+    isize num_comps; bool is_float;
+    isize num_verts;
+} ms3d_vert_data;
+
 typedef struct ms3d_model_data {
   dstr path;
-
-  int num_meshes
-    , num_nodes
-    , num_skins
-    , num_anims
-    , num_textures
-    , num_materials
-    ;
-
   ms3d_mesh * meshes;
   ms3d_node * nodes ;
   ms3d_skin * skins ;
@@ -113,54 +118,49 @@ typedef struct ms3d_model_data {
   ms_texture * textures;
   // also temporary, i'm not sure what to do with materials yet.
   void ** materials; // indexes into global material arrays
+
+  int num_meshes
+    , num_nodes
+    , num_skins
+    , num_anims
+    , num_textures
+    , num_materials
+    ;
 } ms3d_model_data;
 
 struct cgltf_material;
-typedef void (*ms3d_mat_callback)(struct cgltf_material* materials, void * user);
+typedef void (*ms3d_mat_cb)(struct cgltf_material* materials, void * user);
+
+// callback that runs on a mesh's extracted vertices just before the vertices are uploaded
+// to the GPU and discarded from the CPU-side. this callback is handy for extracting meshes
+// that you don't want to draw but instead use for a different purpose, with the most common
+// purpose being collision. you simply pass in the callback, check to see if the current mesh
+// is your collision mesh, and if so you simply extract all it's vertex data and do whatever
+// processing you want, in order to turn it into a collider.
+//
+// if the callback returns TRUE, the mesh is understood to be a CPU-only / data mesh and it's
+// associated data is discarded and not uploaded to the GPU. if the callback returns FALSE,
+// the mesh is understood to be a renderable mesh and is uploaded to the GPU after the
+// callback is run. In this way, you can for instance have a collision mesh that is also
+// renderable
+// 
+// WARNING:
+//   > Make sure your collision mesh is not referenced by any nodes/skeletons/whatever when
+// you discard it, as that can create issues where the node tries to reach a mesh that no longer
+// exists. If you do encounter such a situation, just edit your model so that the mesh to be
+// discarded doesn't have any dependants. 
+typedef bool (*ms3d_vert_cb)(ms3d_mesh * mesh, const ms3d_vert_data * attrs, isize num_attrs, const uint* indices, isize num_indices, void* user);
 
 typedef struct {
   ms_vertex_layout layout;
-  ms3d_mat_callback mat_callback;
-  void * mat_cb_data;
+  ms3d_mat_cb  mat_cb;
+  ms3d_vert_cb vert_cb;
+
+  void * vert_cb_data;
+  void *  mat_cb_data;
   const char * texture_path;
 
   bool load_anims; bool load_skins;
 } ms3d_model_opts;
 
 bool ms3d_load_model( ms3d_model_data * model, const char* path, d_allocator alloc, const ms3d_model_opts * opts );
-
-ms3d_transform ms3d_trs_from_mat4 ( mat4s m );
-mat4s ms3d_trs_to_mat4 ( ms3d_transform * t );
-
-ms3d_transform ms3d_trs_identity(void);
-ms3d_transform ms3d_compose_trs ( ms3d_transform parent, ms3d_transform local );
-
-void ms3d_trs_set_pos   ( ms3d_transform * t, vec3s pos );
-void ms3d_trs_set_scale ( ms3d_transform * t, vec3s scale );
-void ms3d_trs_set_rot   ( ms3d_transform * t, versors rot );
-
-void ms3d_trs_translate   ( ms3d_transform * t, vec3s v );
-// NOTE: These rotate in local-space, not world-space
-// translate `t.x` by `x`
-void ms3d_trs_translate_x ( ms3d_transform * t, f32 x );
-// translate `t.y` by `y`
-void ms3d_trs_translate_y ( ms3d_transform * t, f32 y );
-// translate `t.z` by `z`
-void ms3d_trs_translate_z ( ms3d_transform * t, f32 z );
-
-void ms3d_trs_scale ( ms3d_transform * t, vec3s s );
-void ms3d_trs_scale_uni ( ms3d_transform * t, f32 s );
-
-void ms3d_trs_set_rot_eu ( ms3d_transform * t, vec3s angles);
-void ms3d_trs_set_rot_x  ( ms3d_transform * t, f32 angle );
-void ms3d_trs_set_rot_y  ( ms3d_transform * t, f32 angle );
-void ms3d_trs_set_rot_z  ( ms3d_transform * t, f32 angle );
-
-void ms3d_trs_rotate_eu ( ms3d_transform * t, vec3s angles );
-void ms3d_trs_rotate_x  ( ms3d_transform * t, f32 angle );
-void ms3d_trs_rotate_y  ( ms3d_transform * t, f32 angle );
-void ms3d_trs_rotate_z  ( ms3d_transform * t, f32 angle );
-
-void ms3d_print_trs   ( ms3d_transform t );
-
-

@@ -10,7 +10,7 @@
 
 #include "internal.h"
 #include "milkshake/milkshake.h"
-#include <milkshake/ms2d.h>
+#include "milkshake/ms2d.h"
 
 static ms2d_renderbatch * cur_batch;
 static ms2d_drawmode cur_mode = MS2D_DRAWMODE_QUADS;
