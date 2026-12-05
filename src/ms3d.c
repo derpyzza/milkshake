@@ -171,7 +171,6 @@ bool ms3d_load_model(ms3d_model_data *m, const char *path, d_allocator alloc, co
     };
 
     m->meshes = dalloc_calloc(ctx.alloc, m->num_meshes, sizeof(ms3d_mesh));
-
     m->nodes  = dalloc_calloc(ctx.alloc, m->num_nodes,  sizeof(ms3d_node));
 
     if(m->num_textures > 0) {
@@ -184,8 +183,6 @@ bool ms3d_load_model(ms3d_model_data *m, const char *path, d_allocator alloc, co
         m->materials = dalloc_calloc(ctx.alloc, m->num_materials, sizeof(void*));
     }
 
-    // load all the mesh data and such into the model
-    load_mesh_data(ctx, opts->layout);
     load_node_data(ctx);
 
     if(opts->load_skins && m->num_skins > 0) {
@@ -198,6 +195,8 @@ bool ms3d_load_model(ms3d_model_data *m, const char *path, d_allocator alloc, co
         load_anim_data(ctx);
     }
 
+    // load all the mesh data and such into the model
+    load_mesh_data(ctx, opts->layout);
     update_global_transforms(m);
 
     if(data != NULL) {
@@ -613,7 +612,7 @@ bool _upload_mesh(ms3d_mesh* mesh, const ms_vertex_layout layout, ms3d_vert_data
     mesh->num_vbos = layout.num_vbos;
 
     mesh->vao = ms_create_vao();
-    glBindVertexArray(mesh->vao.id);
+    ms_bind_vao(mesh->vao);
 
     if(mesh->num_indices > 0) {
         mesh->ebo = ms_create_buffer(MS_BufferType_Index, MS_BufferUsage_StaticDraw, mesh->num_indices * sizeof(uint), indices);
@@ -636,7 +635,7 @@ bool _upload_mesh(ms3d_mesh* mesh, const ms_vertex_layout layout, ms3d_vert_data
         ms_vao_attach_vbo(vbo_id, mesh->vao, mesh->vbo[vbo_id], layout);
     }
 
-    glBindVertexArray(0);
+    ms_bind_vao((ms_vao){0});
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     return true;
 }

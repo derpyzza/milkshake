@@ -95,6 +95,7 @@ void ms_destroy_vao(ms_vao vao) {
 
 void ms_bind_vao(ms_vao vao) {
 	if(G_core.gl_data.current_vao.id != vao.id) {
+		G_core.gl_data.current_vao = vao;
 		glBindVertexArray(vao.id);
 	}
 }
@@ -183,7 +184,7 @@ void ms_vao_attach_vbo(int index, ms_vao vao, ms_buffer buffer, ms_vertex_layout
 void ms_vao_attach_ebo(ms_vao vao, ms_buffer buffer) {
 	ms_bind_vao(vao);
 	glBindBuffer(buffer.type, buffer.id);
-	glBindVertexArray(0);
+	ms_bind_vao((ms_vao){0});
 }
 
 // FRAMEBUFFERS {{
@@ -200,13 +201,14 @@ void ms_destroy_fbo(ms_framebuffer fbo) {
 
 void ms_bind_fbo(ms_framebuffer fbo) {
 	if(G_core.gl_data.current_fbo.id != fbo.id) {
+		G_core.gl_data.current_fbo = fbo;
 		glBindFramebuffer(GL_FRAMEBUFFER, fbo.id);
 	}
 }
 
 // binds 0 (the default screen)
 void ms_unbind_fbo (void) {
-	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	ms_bind_fbo((ms_framebuffer){ 0 });
 }
 
 void ms_fbo_attach_texture(ms_framebuffer fbo, ms_texture tex, enum ms_attachment slot, int num, int mip_level) {
@@ -224,7 +226,7 @@ void ms_fbo_attach_rbo(ms_framebuffer fbo, ms_renderbuffer rbo, enum ms_attachme
 bool ms_fbo_is_complete(ms_framebuffer fbo) {
 	ms_bind_fbo(fbo);
   u32 status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  ms_unbind_fbo();
   return status == GL_FRAMEBUFFER_COMPLETE;
 }
 // }} FRAMEBUFFERS

@@ -100,6 +100,7 @@ ms_shader ms_create_shader(
 
 void ms_bind_shader( ms_shader shader ) {
   if( G_core.gl_data.current_shader.id != shader.id ) {
+    G_core.gl_data.current_shader = shader;
     glUseProgram(shader.id);
   }
 }
