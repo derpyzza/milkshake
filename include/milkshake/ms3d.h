@@ -49,13 +49,13 @@ typedef struct ms3d_mesh {
   ms_vao vao;
   ms_buffer vbo[MS_MAX_VBOS];
   int num_vbos;
-
   ms_buffer ebo;
 
   int mat_id;
 
   isize num_attribs;
   isize num_verts, num_indices;
+  ms_draw_primitives prim_type;
 } ms3d_mesh;
 
 typedef struct ms3d_skin {

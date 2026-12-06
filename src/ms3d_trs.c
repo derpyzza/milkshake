@@ -185,3 +185,13 @@ void ms3d_print_trs   ( ms3d_transform t ) {
 	  , t.rot.x, t.rot.y, t.rot.z, t.rot.w
 	);
 }
+
+ms3d_transform ms3d_trs_lerp(ms3d_transform a, ms3d_transform b, f32 t) {
+  ms3d_transform out;
+  out.pos   = glms_vec3_lerp(a.pos, b.pos, t);
+  out.rot   = glms_quat_normalize(glms_quat_slerp(a.rot, b.rot, t));
+  out.scale = glms_vec3_lerp(a.scale, b.scale, t);
+  out.dirty = true;
+  return out;
+}
+

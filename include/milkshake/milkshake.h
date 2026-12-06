@@ -229,6 +229,8 @@ typedef enum ms_blend_mode {
 typedef enum ms_draw_primitives {
   MS_PrimMode_Points        = GL_POINTS,
   MS_PrimMode_Lines         = GL_LINES,
+  MS_PrimMode_LineLoop      = GL_LINE_LOOP,
+  MS_PrimMode_LineStrip     = GL_LINE_STRIP,
   MS_PrimMode_Triangle      = GL_TRIANGLES,
   MS_PrimMode_TriangleStrip = GL_TRIANGLE_STRIP,
   MS_PrimMode_TriangleFan   = GL_TRIANGLE_FAN,
@@ -334,10 +336,12 @@ typedef struct ms_pipeline {
 
 
 typedef struct ms_vertex_attrib {
-	int loc; // shader location
-	int vbo; // used only for when you've got multiple vbos going
+	int loc;  // shader location
+	int vbo;  // used only for when you've got multiple vbos going
+	// component size i.e float, vec2, vec3, etc.
+	// you just specify a number though, 1, 2, 3 etc.
 	int size;
-	int type;
+	int type; // GL_FLOAT, GL_INTEGER, etc
 	bool normalized;
 	isize offset; // byte offset within this attrib's vbo
 
@@ -356,6 +360,12 @@ typedef struct ms_vertex_attrib {
 	// by hand, then feel free to not use this field if you don't want
 	// to
 	ms_vert_attr_kinds attr_kind;
+
+	bool optional;
+	union {
+		float * _f;
+		int * _i;
+	} fallback;
 } ms_vertex_attrib;
 
 
@@ -387,6 +397,12 @@ typedef struct ms_camera {
 	mat4s view, proj;
 } ms_camera;
 
+static const f32 ms_error_col[4] = {
+	0.96078,
+	0.25882,
+	0.86666,
+	1.0,
+};
 
 static const ms_vertex_layout MS_VERTLAYOUT_POSCOL = {
 	.num_attribs = 2,
@@ -411,6 +427,8 @@ static const ms_vertex_layout MS_VERTLAYOUT_POSCOL = {
 			.offset = 3 * sizeof(float),
 			.set_id = 0,
 			.attr_kind = MS_VertKind_Colour_N,
+			.optional = true,
+			.fallback._f = (f32*)ms_error_col,
 		}
 	}
 };
@@ -475,6 +493,8 @@ static const ms_vertex_layout MS_VERTLAYOUT_POSUVCOL = {
 			.offset = 5 * sizeof(float),
 			.set_id = 0,
 			.attr_kind = MS_VertKind_Colour_N,
+			.optional = true,
+			.fallback._f = (f32*)ms_error_col,
 		}
 	}
 };
@@ -737,7 +757,6 @@ bool           ms_fbo_is_complete    (ms_framebuffer);
 // === RENDERBUFFERS ===
 ms_renderbuffer ms_create_rbo (void);
 void            ms_destroy_rbo(ms_renderbuffer);
-
 
 // TODO:
 // implement the instanced versions of these two functions.

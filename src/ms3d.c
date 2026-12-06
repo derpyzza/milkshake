@@ -3,6 +3,15 @@
 #include "libderp/derp.h"
 #include "milkshake/milkshake.h"
 
+
+// NOTE:
+// > load_mesh_data rejects vertices that aren't triangles. originally
+//   this was because i didn't expect to ever need non-triangular vertices
+//   in a mesh, but i've since come up with reasons to have those. so for
+//   now, i've commented out the check that enforces triangle meshes, but
+//   that still doesn't really handle those properly. i should come up
+//   with some sort of mechanism that actually handles this stuff correctly.
+
 #define MAX_MESHES 128
 int mesh_offsets[MAX_MESHES];
 
@@ -31,6 +40,10 @@ void update_global_transforms(ms3d_model_data * m) {
             n->world_mat = ms3d_trs_to_mat4(&n->trs);
         }
     }
+}
+
+static inline bool _prim_drawable(const cgltf_primitive * prim) {
+    return prim->type == cgltf_primitive_type_triangles;
 }
 
 cgltf_result
@@ -133,7 +146,11 @@ bool ms3d_load_model(ms3d_model_data *m, const char *path, d_allocator alloc, co
     }
 
     for(int i = 0; i < (int)data->meshes_count; i++) {
-       m->num_meshes += data->meshes[i].primitives_count;
+        for(int j = 0; j < (int)data->meshes[i].primitives_count; j++) {
+            if(_prim_drawable(&data->meshes[i].primitives[j])) {
+                m->num_meshes++;
+            }
+        }
     }
 
     // preload mesh offsets
@@ -141,7 +158,11 @@ bool ms3d_load_model(ms3d_model_data *m, const char *path, d_allocator alloc, co
     int offset = 0;
     for(int i = 0; i < data->meshes_count; i++) {
         mesh_offsets[i] = offset;
-        offset += data->meshes[i].primitives_count;
+        for(int j = 0; j < (int)data->meshes[i].primitives_count; j++) {
+            if(_prim_drawable(&data->meshes[i].primitives[j])) {
+                offset++;
+            }
+        }
     }
 
     m->path = (dstr){ (char*)path, strlen(path) };
@@ -246,7 +267,12 @@ void load_node_data(struct mod_ctx ctx) {
 
         if(src->mesh) {
             dest->mesh_id = mesh_offsets[src->mesh - ctx.data->meshes];
-            dest->num_meshes = src->mesh->primitives_count;
+            dest->num_meshes = 0;
+            for(int p = 0; p < src->mesh->primitives_count; p++) {
+                if(_prim_drawable(&src->mesh->primitives[p])) {
+                    dest->num_meshes++;
+                }
+            }
         }
     }
 }
@@ -554,9 +580,14 @@ void _pack_attr(u8* buffer, isize stride, const ms3d_vert_data * vdata, const ms
                     u = vdata->data._uints [v*vdata->num_comps + c];
                     f = (float)u;
                 }
-            } else if (attr->attr_kind == MS_VertKind_Colour_N) {
-                f = 1.0f;
-                u = 255;
+            }
+            // FIXME: THIS IS SCUFFED AND ERROR-PRONE, I'M JUST LEAVING IT AS-IS FOR NOW.
+            else if (attr->optional) {
+                if(attr->type == GL_FLOAT) {
+                    f = attr->fallback._f[c];
+                } else if (attr->type == GL_INT) {
+                    u = attr->fallback._i[c];
+                }
             }
 
             switch (attr->type) {
@@ -694,7 +725,7 @@ bool _validate_layout(dstr name, ms_vertex_layout layout, ms3d_vert_data* verts,
             }
         }
 
-        if(!has_attr) {
+        if(!has_attr && !layout.attribs[i].optional) {
             dlog_error("[MESH] %.*s requires attribute [%s] that input mesh does not have", dstr_fmt(name), ms_vert_attr_names[layout.attribs[i].attr_kind]);
             return false;
         }
@@ -716,18 +747,31 @@ void load_mesh_data (struct mod_ctx ctx, ms_vertex_layout layout) {
         for(int j = 0; j < (int)src_mesh->primitives_count; j++) {
             const cgltf_primitive* prim = &(src_mesh->primitives[j]);
 
-            if (prim->type != cgltf_primitive_type_triangles) {
-                continue;
-            }
+            // if (prim->type != cgltf_primitive_type_triangles) {
+            //     continue;
+            // }
 
-            ms3d_mesh * cmesh = &(ctx.m->meshes[mesh_index]);
-            cmesh->name = dstr_from(src_mesh->name, ctx.alloc);
+            ms3d_mesh cmesh = {0};
+            cmesh.name = dstr_from(src_mesh->name, ctx.alloc);
+
+            switch(prim->type) {
+                case cgltf_primitive_type_points:         cmesh.prim_type = MS_PrimMode_Points;        break;
+                case cgltf_primitive_type_lines:          cmesh.prim_type = MS_PrimMode_Lines;         break;
+                case cgltf_primitive_type_line_loop:      cmesh.prim_type = MS_PrimMode_LineLoop;      break;
+                case cgltf_primitive_type_line_strip:     cmesh.prim_type = MS_PrimMode_LineStrip;     break;
+                case cgltf_primitive_type_triangles:      cmesh.prim_type = MS_PrimMode_Triangle;      break;
+                case cgltf_primitive_type_triangle_fan:   cmesh.prim_type = MS_PrimMode_TriangleFan;   break;
+                case cgltf_primitive_type_triangle_strip: cmesh.prim_type = MS_PrimMode_TriangleStrip; break;
+                default:
+                    dlog_warn("[MESH] %s, primitive number %i has an unknown primitive type: %i", src_mesh->name, j, prim->type);
+                break;
+            }
 
             if(prim->material) {
                 int index = (int)(prim->material - ctx.data->materials);
-                cmesh->mat_id = index;
+                cmesh.mat_id = index;
             } else {
-                cmesh->mat_id = -1;
+                cmesh.mat_id = -1;
             }
 
             const isize num_attrs = prim->attributes_count;
@@ -735,14 +779,14 @@ void load_mesh_data (struct mod_ctx ctx, ms_vertex_layout layout) {
             const isize num_verts = prim->attributes[0].data->count;
             isize num_index = 0;
 
-            cmesh->num_verts = num_verts;
+            cmesh.num_verts = num_verts;
 
             ms3d_vert_data * verts = dalloc_calloc(vert_alloc, num_attrs, sizeof(ms3d_vert_data));
             uint  * indices = NULL;
             if(prim->indices != NULL) {
                 num_index = prim->indices->count; 
                 indices = dalloc_calloc(vert_alloc, num_index, sizeof(uint));
-                cmesh->num_indices = prim->indices->count;
+                cmesh.num_indices = prim->indices->count;
                 cgltf_accessor_unpack_indices(prim->indices, indices, sizeof(uint), prim->indices->count);
             }
 
@@ -810,20 +854,20 @@ void load_mesh_data (struct mod_ctx ctx, ms_vertex_layout layout) {
                 verts[loaded++] = vdata;
             }
 
-            if(!_validate_layout(cmesh->name, layout, verts, loaded)) {
+            if(!_validate_layout(cmesh.name, layout, verts, loaded)) {
                 dlog_error("Failed to validate mesh vertices");
                 return;
             }
 
-            cmesh->num_attribs = loaded;
+            cmesh.num_attribs = loaded;
 
-            bool consumed = ctx.opts->vert_cb && ctx.opts->vert_cb(cmesh, verts, loaded, indices, num_index, ctx.opts->vert_cb_data);
+            bool consumed = ctx.opts->vert_cb && ctx.opts->vert_cb(&cmesh, verts, loaded, indices, num_index, ctx.opts->vert_cb_data);
             if(!consumed) {
-                _upload_mesh(cmesh, layout, verts, loaded, indices, vert_alloc);
+                _upload_mesh(&cmesh, layout, verts, loaded, indices, vert_alloc);
+                ctx.m->meshes[mesh_index] = cmesh;
+                mesh_index++;
             }
             darena_clear(&vert_arena);            
-
-            mesh_index++;
         }
     }
     darena_free(&vert_arena);

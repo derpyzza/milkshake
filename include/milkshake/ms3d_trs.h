@@ -41,6 +41,7 @@ void ms3d_trs_rotate_eu ( ms3d_transform * t, vec3s angles );
 void ms3d_trs_rotate_x  ( ms3d_transform * t, f32 angle );
 void ms3d_trs_rotate_y  ( ms3d_transform * t, f32 angle );
 void ms3d_trs_rotate_z  ( ms3d_transform * t, f32 angle );
+ms3d_transform ms3d_trs_lerp(ms3d_transform a, ms3d_transform b, f32 t);
 
 void ms3d_print_trs   ( ms3d_transform t );
 
