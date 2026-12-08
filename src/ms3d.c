@@ -4,22 +4,22 @@
 #include "milkshake/milkshake.h"
 
 
-// NOTE:
-// > load_mesh_data rejects vertices that aren't triangles. originally
-//   this was because i didn't expect to ever need non-triangular vertices
-//   in a mesh, but i've since come up with reasons to have those. so for
-//   now, i've commented out the check that enforces triangle meshes, but
-//   that still doesn't really handle those properly. i should come up
-//   with some sort of mechanism that actually handles this stuff correctly.
-
-#define MAX_MESHES 128
-int mesh_offsets[MAX_MESHES];
-
 struct mod_ctx {
     ms3d_model_data * m;
     const cgltf_data * const data;
     d_allocator alloc;
     const ms3d_model_opts * opts;
+
+    // data to help with mesh index reorganization
+    // in the case where the user discards mesh
+    // data via the vert_cb callback
+    ms3d_mesh * mesh_scratch;
+    int * mesh_id;
+    int * mesh_count;
+
+    // node remap data
+    const int * node_order; // order[new] = old ( cgltf_node index )
+    const int * node_remap; // remap[old] = new ( ms3d_node index )
 };
 
 void load_mesh_data (struct mod_ctx ctx, ms_vertex_layout layout);
@@ -33,17 +33,13 @@ void update_global_transforms(ms3d_model_data * m) {
     for (int i = 0; i < m->num_nodes; i++) {
         ms3d_node * n = &m->nodes[i];
 
-        ms3d_node * parent = &m->nodes[n->parent_id];
         if(n->parent_id >= 0) {
+            ms3d_node * parent = &m->nodes[n->parent_id];
             n->world_mat = glms_mat4_mul(parent->world_mat , ms3d_trs_to_mat4(&n->trs));
         } else {
             n->world_mat = ms3d_trs_to_mat4(&n->trs);
         }
     }
-}
-
-static inline bool _prim_drawable(const cgltf_primitive * prim) {
-    return prim->type == cgltf_primitive_type_triangles;
 }
 
 cgltf_result
@@ -131,6 +127,32 @@ static const ms3d_model_opts default_opts = {
     .load_skins = false
 };
 
+void _node_dfs(const cgltf_data* d, const cgltf_node* node, int * order, int * count) {
+    order[(*count)] = (int)(node - d->nodes);
+    *count += 1;
+    for(int i = 0; i < node->children_count; i++) {
+        _node_dfs(d, node->children[i], order, count);
+    }
+}
+
+void _remap_nodes(const cgltf_data* d, int * order, int * remap) {
+    int count = 0;
+    for( isize i = 0; i < d->nodes_count; i++) {
+        if(d->nodes[i].parent == NULL) {
+            _node_dfs(d, &d->nodes[i], order, &count);
+        }
+    }
+    dassert(count == (int)d->nodes_count, "node tree has a cycle or a broken parent link");
+
+    for( int new = 0; new < count; new++) {
+        remap[order[new]] = new;
+    }
+}
+
+static inline int _node_idx(struct mod_ctx ctx, const cgltf_node * n) {
+    return ctx.node_remap[n - ctx.data->nodes];
+}
+
 bool ms3d_load_model(ms3d_model_data *m, const char *path, d_allocator alloc, const ms3d_model_opts * opts) {
     dassert(m != NULL, "nullptr passed to ms3d_load_model");
     if(opts == NULL) opts = (ms3d_model_opts*)&default_opts;
@@ -140,41 +162,34 @@ bool ms3d_load_model(ms3d_model_data *m, const char *path, d_allocator alloc, co
     cgltf_data* data = load_gltf_data(path, &scratch_alloc);
 
     if(!data) {
+        darena_free(&scratch);
         return false;
     } if(data->scenes_count > 1) {
         dlog_warn("[GLTF] file %s has more than one scene (%lu), which is unsupported for now...", path, data->scenes_count);
     }
 
+    // remap node tree to ensure [parent/root]s come before their children.
+    int * node_order = dalloc_calloc(scratch_alloc, data->nodes_count, sizeof(int));
+    int * node_remap = dalloc_calloc(scratch_alloc, data->nodes_count, sizeof(int));
+    _remap_nodes(data, node_order, node_remap);
+
+    struct mod_ctx ctx = {
+        .alloc = alloc,
+        .m = m,
+        .data = data,
+        .opts = opts,
+        .node_remap = node_remap,
+        .node_order = node_order
+    };
+
+    int num_prims = 0;
+
     for(int i = 0; i < (int)data->meshes_count; i++) {
-        for(int j = 0; j < (int)data->meshes[i].primitives_count; j++) {
-            if(_prim_drawable(&data->meshes[i].primitives[j])) {
-                m->num_meshes++;
-            }
-        }
+        num_prims += data->meshes[i].primitives_count;
     }
-
-    // preload mesh offsets
-    memset(mesh_offsets, 0, MAX_MESHES * sizeof(int));
-    int offset = 0;
-    for(int i = 0; i < data->meshes_count; i++) {
-        mesh_offsets[i] = offset;
-        for(int j = 0; j < (int)data->meshes[i].primitives_count; j++) {
-            if(_prim_drawable(&data->meshes[i].primitives[j])) {
-                offset++;
-            }
-        }
-    }
-
-    m->path = (dstr){ (char*)path, strlen(path) };
-
-    m->num_nodes      = data->nodes_count;
-    m->num_skins      = data->skins_count;
-    m->num_anims      = data->animations_count;
-    m->num_textures   = data->textures_count;
-    m->num_materials  = data->materials_count;
 
     dlog_debug("     >> Node count: %i", m->num_nodes);
-    dlog_debug("     >> Mesh count: %i", m->num_meshes);
+    dlog_debug("     >> Mesh count: %i", num_prims);
     dlog_debug("     >> Skin count: %i", m->num_skins);
     dlog_debug("     >> Animation count: %i", m->num_anims);
     dlog_debug("     >> Material count: %zu", data->materials_count);
@@ -184,14 +199,23 @@ bool ms3d_load_model(ms3d_model_data *m, const char *path, d_allocator alloc, co
         dlog_debug("     >> Extras: %s", data->extras.data);
     }
 
-    struct mod_ctx ctx = {
-        .alloc = alloc,
-        .m = m,
-        .data = data,
-        .opts = opts
-    };
+    ctx.mesh_scratch = dalloc_calloc(scratch_alloc, num_prims,          sizeof(ms3d_mesh));
+    ctx.mesh_id      = dalloc_calloc(scratch_alloc, data->meshes_count, sizeof(int));
+    ctx.mesh_count   = dalloc_calloc(scratch_alloc, data->meshes_count, sizeof(int));
+    for(int i = 0; i < data->meshes_count; i++) {
+        ctx.mesh_id[i] = -1;
+    }
 
-    m->meshes = dalloc_calloc(ctx.alloc, m->num_meshes, sizeof(ms3d_mesh));
+    m->num_meshes = 0;
+
+    m->path = (dstr){ (char*)path, strlen(path) };
+
+    m->num_nodes      = data->nodes_count;
+    m->num_skins      = data->skins_count;
+    m->num_anims      = data->animations_count;
+    m->num_textures   = data->textures_count;
+    m->num_materials  = data->materials_count;
+
     m->nodes  = dalloc_calloc(ctx.alloc, m->num_nodes,  sizeof(ms3d_node));
 
     if(m->num_textures > 0) {
@@ -205,6 +229,7 @@ bool ms3d_load_model(ms3d_model_data *m, const char *path, d_allocator alloc, co
     }
 
     load_node_data(ctx);
+    update_global_transforms(m);
 
     if(opts->load_skins && m->num_skins > 0) {
         m->skins = d_calloc(m->num_skins, sizeof(ms3d_skin));
@@ -218,18 +243,26 @@ bool ms3d_load_model(ms3d_model_data *m, const char *path, d_allocator alloc, co
 
     // load all the mesh data and such into the model
     load_mesh_data(ctx, opts->layout);
-    update_global_transforms(m);
+    m->meshes = dalloc_calloc(ctx.alloc, m->num_meshes, sizeof(ms3d_mesh));
+    memcpy(m->meshes, ctx.mesh_scratch, sizeof(ms3d_mesh) * m->num_meshes);
 
-    if(data != NULL) {
-        cgltf_free(data);
+    for(int i = 0; i < m->num_nodes; i++) {
+        const cgltf_node * src = &data->nodes[ctx.node_order[i]];
+        if(!src->mesh) { continue; }
+        int m_id = (int)(src->mesh - data->meshes);
+        m->nodes[i].mesh_id = ctx.mesh_id[m_id];
+        m->nodes[i].num_meshes = ctx.mesh_count[m_id];
     }
+
+    cgltf_free(data);
+    darena_free(&scratch);
 
     return true;
 }
 
 void load_node_data(struct mod_ctx ctx) {
     for(int i = 0; i < ctx.m->num_nodes; i++) {
-        const cgltf_node *src = &ctx.data->nodes[i];
+        const cgltf_node *src = &ctx.data->nodes[ctx.node_order[i]];
         ms3d_node *dest = &(ctx.m->nodes[i]);
         dest->name = dstr_from(src->name, ctx.alloc);
 
@@ -238,41 +271,31 @@ void load_node_data(struct mod_ctx ctx) {
         }
 
         if (src->parent) {
-            dest->parent_id = (int)(src->parent - ctx.data->nodes);
+            dest->parent_id = _node_idx(ctx, src->parent);
         } else {
             dest->parent_id = -1;
         }
 
         if (src->children) {
             dest->children = dalloc_calloc(ctx.alloc, src->children_count, sizeof(ms3d_node*));
-            for(int i = 0; i < src->children_count; i++) {
-                cgltf_node* node = src->children[i];
-                int index = (int)(node - ctx.data->nodes);
-                dest->children[i] = &ctx.m->nodes[index];
+            for(int c = 0; c < src->children_count; c++) {
+                cgltf_node* node = src->children[c];
+                int index = _node_idx(ctx, node);
+                dest->children[c] = &ctx.m->nodes[index];
             }
         }
 
         // mat4s tmp;
         cgltf_node_transform_local(src, (f32*)dest->trs.matrix.raw);
-
         dest->trs = ms3d_trs_from_mat4(dest->trs.matrix);
         dest->world_mat = glms_mat4_identity();
 
         dest->mesh_id = -1;
+        dest->num_meshes = 0;
         dest->skin_id = -1;
 
         if(src->skin) {
             dest->skin_id = (int)(src->skin - ctx.data->skins);
-        }
-
-        if(src->mesh) {
-            dest->mesh_id = mesh_offsets[src->mesh - ctx.data->meshes];
-            dest->num_meshes = 0;
-            for(int p = 0; p < src->mesh->primitives_count; p++) {
-                if(_prim_drawable(&src->mesh->primitives[p])) {
-                    dest->num_meshes++;
-                }
-            }
         }
     }
 }
@@ -289,7 +312,7 @@ void load_skin_data (struct mod_ctx ctx) {
         skin->inv_bind = dalloc_calloc(ctx.alloc, skin->num_joints, sizeof(mat4s));
 
         for(int j = 0; j < skin->num_joints; j++) {
-            skin->joints[j] = (int)(src->joints[j] - ctx.data->nodes);            
+            skin->joints[j] = _node_idx(ctx, src->joints[j]);            
 
             if(src->inverse_bind_matrices) {
                 cgltf_accessor_read_float(
@@ -320,7 +343,7 @@ ms3d_track_type get_track_type(cgltf_animation_channel ch) {
 ms3d_anim_track load_track( const cgltf_animation_channel * ch, const cgltf_animation_sampler * samp, struct mod_ctx ctx) {
     ms3d_anim_track track = {0};
 
-    track.node_id = (int)(ch->target_node - ctx.data->nodes);
+    track.node_id = ch->target_node ? _node_idx(ctx, ch->target_node) : -1;
 
     track.num_keys = samp->input->count;
     track.values = dalloc_alloc(ctx.alloc, sizeof(vec4s) * track.num_keys);
@@ -738,7 +761,6 @@ void load_mesh_data (struct mod_ctx ctx, ms_vertex_layout layout) {
     d_arena vert_arena = darena_init(256*sizeof(void*), ctx.alloc);
     d_allocator vert_alloc = darena_make_allocator(&vert_arena);
 
-    int mesh_index = 0;
     for (int i = 0; i < (int)ctx.data->meshes_count; i++) {
         cgltf_mesh * src_mesh = &(ctx.data->meshes[i]);
         if(src_mesh->extras.data) dlog_debug("[Mesh::%s] extras: %s", src_mesh->name, src_mesh->extras.data);
@@ -746,10 +768,6 @@ void load_mesh_data (struct mod_ctx ctx, ms_vertex_layout layout) {
         // each primitive turns into an ms3d_mesh
         for(int j = 0; j < (int)src_mesh->primitives_count; j++) {
             const cgltf_primitive* prim = &(src_mesh->primitives[j]);
-
-            // if (prim->type != cgltf_primitive_type_triangles) {
-            //     continue;
-            // }
 
             ms3d_mesh cmesh = {0};
             cmesh.name = dstr_from(src_mesh->name, ctx.alloc);
@@ -854,18 +872,23 @@ void load_mesh_data (struct mod_ctx ctx, ms_vertex_layout layout) {
                 verts[loaded++] = vdata;
             }
 
-            if(!_validate_layout(cmesh.name, layout, verts, loaded)) {
-                dlog_error("Failed to validate mesh vertices");
-                return;
-            }
-
             cmesh.num_attribs = loaded;
 
             bool consumed = ctx.opts->vert_cb && ctx.opts->vert_cb(&cmesh, verts, loaded, indices, num_index, ctx.opts->vert_cb_data);
             if(!consumed) {
-                _upload_mesh(&cmesh, layout, verts, loaded, indices, vert_alloc);
-                ctx.m->meshes[mesh_index] = cmesh;
-                mesh_index++;
+                if(
+                    _validate_layout(cmesh.name, layout, verts, loaded) &&
+                    _upload_mesh(&cmesh, layout, verts, loaded, indices, vert_alloc)
+                ) {
+                    if(ctx.mesh_id[i] < 0) {
+                        ctx.mesh_id[i] = ctx.m->num_meshes;
+                    }
+                    ctx.mesh_scratch[ctx.m->num_meshes] = cmesh;
+                    ctx.m->num_meshes++;
+                    ctx.mesh_count[i]++;
+                } else {
+                    dlog_error("[MESH] %.*s prim #%i failed to upload, skipping lol", dstr_fmt(cmesh.name), j);
+                }
             }
             darena_clear(&vert_arena);            
         }
