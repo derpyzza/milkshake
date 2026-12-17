@@ -64,7 +64,7 @@ ms2d_renderbatch ms2d_new_renderbatch(void) {
 ms2d_renderbatch ms2d_create_renderbatch(isize num_quads, isize num_drawcalls) {
   ms2d_renderbatch out = { 0 };
   const isize num_verts = num_quads * 4;
-  const isize num_indices = num_verts * 6;
+  const isize num_indices = num_quads * 6;
 
   out.num_drawcalls = 1;
 

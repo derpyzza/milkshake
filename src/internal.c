@@ -13,6 +13,8 @@
 #include "milkshake/milkshake.h"
 #include <GL/gl.h>
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_joystick.h>
 #include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_video.h>
 
@@ -76,6 +78,21 @@ ms_window ms_init_window(int width, int height, const char* title, int flags) {
 	// vsync. 0 is off, 1 is on
 	SDL_GL_SetSwapInterval(IS_FLAG_SET(flags, MS_WindowFlag_EnableVsync));	
 
+	int count;
+	SDL_JoystickID * pad_list = SDL_GetGamepads(&count);
+
+	int opened = 0;
+	for(int i = 0; i < count; i++) {
+		SDL_Gamepad * pad = SDL_OpenGamepad(pad_list[i]);
+		if(!pad) continue;
+		G_core.gamepad[i].active = true;
+		G_core.gamepad[i].id = pad_list[i];
+		G_core.gamepad[i].handle = pad;
+		opened++;
+	}
+	G_core.active_gamepads = opened;
+	SDL_free(pad_list);
+
 	return out;
 }
 
@@ -87,11 +104,50 @@ bool ms_should_quit(void) {
 	return G_core.should_quit;
 }
 
+static void _open_gamepad(SDL_JoystickID id) {
+	SDL_Gamepad * pad = SDL_OpenGamepad(id);
+	for(int i = 0; i < MS_MAX_GAMEPADS; i++) {
+		if(!G_core.gamepad[i].active) {
+			G_core.gamepad[i].active = true;
+			G_core.gamepad[i].id = id;
+			G_core.gamepad[i].handle = pad;
+			G_core.active_gamepads++;
+			break;
+		}
+	}
+}
+
+static void _close_gamepad(SDL_JoystickID id) {
+	for(int i = 0; i < MS_MAX_GAMEPADS; i++) {
+		if(G_core.gamepad[i].id == id) {
+			G_core.gamepad[i].active = false;
+			G_core.gamepad[i].id = 0;
+			SDL_CloseGamepad(G_core.gamepad[i].handle);
+			G_core.gamepad[i].handle = NULL;
+			G_core.active_gamepads--;
+			break;
+		}
+	}
+}
+
+static int _find_gamepad(SDL_JoystickID id) {
+	for(int i = 0; i < MS_MAX_GAMEPADS; i++) {
+		if(G_core.gamepad[i].id == id) {
+			return i;
+		}
+	}
+	return -1;
+}
+
 void ms_update(void) {
 	G_core.stats.prev_num_draw_calls = G_core.stats.num_draw_calls;
 	G_core.stats.num_draw_calls = 0;
 
   memcpy(G_core.keyboard.prev_state, G_core.keyboard.keystate, MS_KEY_COUNT);
+  for (int i = 0; i < MS_MAX_GAMEPADS; i++) {
+    memcpy(G_core.gamepad[i].prev_button_state, G_core.gamepad[i].btn_state, SDL_GAMEPAD_BUTTON_COUNT);
+  }
+  G_core.gamepad_used_frame = false;
 
 	SDL_Event ev;
 	while(SDL_PollEvent(&ev)) {
@@ -116,6 +172,40 @@ void ms_update(void) {
 				G_core.keyboard.last_released = ev.key.scancode;
 				break;
 			}
+
+			case SDL_EVENT_GAMEPAD_ADDED: {
+				if(SDL_IsGamepad(ev.gdevice.which)) {
+					_open_gamepad(ev.gdevice.which);
+				}
+				break;
+			}
+
+			case SDL_EVENT_GAMEPAD_REMOVED: {
+				_close_gamepad(ev.gdevice.which);
+				break;
+			}
+
+			case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+			case SDL_EVENT_GAMEPAD_BUTTON_UP: {
+				int slot = _find_gamepad(ev.gbutton.which);
+				if (slot >= 0) {
+				  u8 b = ev.gbutton.button;
+				  G_core.gamepad[slot].btn_state[b] = ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+				  if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+				  	G_core.gamepad[slot].last_pressed = b;
+				  } else {
+						G_core.gamepad[slot].last_released = b;
+					}
+				}
+				break;
+			}
+			case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+		    int slot = _find_gamepad(ev.gaxis.which);
+		    if (slot >= 0 && SDL_abs(ev.gaxis.value) > 8000) { // deadzone, skip drift
+		      G_core.gamepad_used_frame = true;
+		    }
+		    break;
+		  }
 		}
 
 		if(user_event_cb != NULL) user_event_cb(ev);

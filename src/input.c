@@ -84,3 +84,56 @@ f32 ms_mouse_scroll_amt (void) {
 f32 ms_mouse_scroll_delta (void) {
   return G_core.mouse.scroll - G_core.mouse.prev_scroll;
 }
+
+bool ms_is_button_down(uint g, u8 b) {
+  return G_core.gamepad[g].active
+      && G_core.gamepad[g].btn_state[b]
+      && G_core.gamepad[g].prev_button_state[b];
+}
+
+bool ms_is_button_pressed(uint g, u8 b) {
+  return G_core.gamepad[g].active
+      && G_core.gamepad[g].btn_state[b]
+      && !G_core.gamepad[g].prev_button_state[b];
+}
+
+bool ms_is_button_up(uint g, u8 b) {
+  return G_core.gamepad[g].active && !G_core.gamepad[g].btn_state[b];
+}
+
+// TODO: Make this configurable instead. for now though i'll just leave it as a constant.
+#define MS_STICK_DEADZONE 0.20f
+
+vec2s ms_get_stick(int g, u8 stick) {
+  vec2s v = GLMS_VEC2_ZERO;
+  if (!G_core.gamepad[g].active) return v;
+
+  v.x =
+    SDL_GetGamepadAxis(
+      G_core.gamepad[g].handle,
+      stick ? SDL_GAMEPAD_AXIS_RIGHTX : SDL_GAMEPAD_AXIS_LEFTX
+    ) / 32767.f;
+  v.y =
+    SDL_GetGamepadAxis(
+      G_core.gamepad[g].handle,
+      stick ? SDL_GAMEPAD_AXIS_RIGHTY : SDL_GAMEPAD_AXIS_LEFTY
+    ) / 32767.f;
+
+  f32 mag = glms_vec2_norm(v);
+  if (mag <= MS_STICK_DEADZONE) return GLMS_VEC2_ZERO;
+
+  f32 scaled = (mag - MS_STICK_DEADZONE) / (1.f - MS_STICK_DEADZONE);
+  return glms_vec2_scale(glms_vec2_normalize(v), scaled > 1.f ? 1.f : scaled);
+}
+
+f32 ms_get_stick_axis_x(int g, u8 stick) {
+  return ms_get_stick(g, stick).x;
+}
+
+f32 ms_get_stick_axis_y(int g, u8 stick) {
+  return ms_get_stick(g, stick).y;
+}
+
+bool ms_is_gamepad_active(int id) {
+  return G_core.gamepad[id].active;
+}

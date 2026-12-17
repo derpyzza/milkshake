@@ -40,13 +40,18 @@ struct _core {
   } mouse;
 
   struct {
-    int id;
+    SDL_JoystickID id;
+    SDL_Gamepad *handle;
+    bool active;
 
     u8 last_pressed;
     u8 last_released;
     u8 btn_state[SDL_GAMEPAD_BUTTON_COUNT];
     u8 prev_button_state[SDL_GAMEPAD_BUTTON_COUNT];
   } gamepad[MS_MAX_GAMEPADS];
+
+  int active_gamepads;
+  bool gamepad_used_frame;
 
   struct {
     int num_draw_calls;      // number of draw calls made this frame

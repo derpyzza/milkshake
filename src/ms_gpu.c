@@ -77,6 +77,20 @@ void ms_draw_arrays(ms_vao vao, int prim_mode, int index, int num_verts) {
 	G_core.stats.num_draw_calls++;
 }
 
+void ms_draw_elems_inst(ms_vao vao, int num_inst, int prim_mode, int type, isize count, const int* start) {
+	ms_bind_vao(vao);
+
+	glDrawElementsInstanced(prim_mode, count, type, start, num_inst);
+
+	G_core.stats.num_draw_calls++;
+}
+
+void ms_draw_arrays_inst(ms_vao vao, int num_inst, int prim_mode, int index, int num_verts) {
+	ms_bind_vao(vao);
+	glDrawArraysInstanced(prim_mode, index, num_verts, num_inst);
+	G_core.stats.num_draw_calls++;
+}
+
 void ms_clear_colour(u32 hex) {
 	vec4s col = ms_col_from_hex(hex);
 	glClearColor(col.r, col.g, col.b, col.a);
@@ -191,7 +205,7 @@ void ms_vao_attach_ebo(ms_vao vao, ms_buffer buffer) {
 
 ms_framebuffer ms_create_fbo (void) {
 	ms_framebuffer out = { 0 };
-	glCreateFramebuffers(1, &out.id);
+	glGenFramebuffers(1, &out.id);
 	return out;
 }
 
@@ -235,7 +249,7 @@ bool ms_fbo_is_complete(ms_framebuffer fbo) {
 
 ms_renderbuffer ms_create_rbo (void) {
 	ms_renderbuffer out = { 0 };
-	glCreateRenderbuffers(1, &out.id);
+	glGenRenderbuffers(1, &out.id);
 	return out;
 }
 

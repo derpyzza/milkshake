@@ -758,13 +758,14 @@ bool           ms_fbo_is_complete    (ms_framebuffer);
 ms_renderbuffer ms_create_rbo (void);
 void            ms_destroy_rbo(ms_renderbuffer);
 
-// TODO:
-// implement the instanced versions of these two functions.
 // NOTE:
 // is there some way i can get rid of or abstract away the `prim_mode` and `type`
 // parameters?
 void ms_draw_elems(ms_vao vao, int prim_mode, int type, isize count, const int* start);
 void ms_draw_arrays(ms_vao vao, int prim_mode, int index, int num_verts);
+
+void ms_draw_elems_inst(ms_vao vao, int num_inst, int prim_mode, int type, isize count, const int* start);
+void ms_draw_arrays_inst(ms_vao vao, int num_inst, int prim_mode, int index, int num_verts);
 
 // {{{ INPUT
 // KEYBOARD FUNCTIONS
@@ -794,20 +795,20 @@ bool  ms_is_mouse_down     ( u8 button );
 bool  ms_is_mouse_pressed  ( u8 button );
 bool  ms_is_mouse_released ( u8 button );
 
+int * ms_get_active_gamepads(/*OUT*/int * count);
+bool ms_is_gamepad_active(int id);
+// bool ms_gamepad_used
+
 // GAMEPAD FUNCTIONS
-// UNIMPLEMENTED:
 bool ms_is_button_down    ( uint gamepad, u8 button );
-// UNIMPLEMENTED:
 bool ms_is_button_pressed ( uint gamepad, u8 button );
-// UNIMPLEMENTED:
 bool ms_is_button_up      ( uint gamepad, u8 button );
 // u8   ms_get_button_pressed  ( uint gamepad );
 // u8   ms_get_button_released ( uint gamepad );
 
-// UNIMPLEMENTED:
-f32 get_stick_axis_x ( uint gamepad, u8 stick );
-// UNIMPLEMENTED:
-f32 get_stick_axis_y ( uint gamepad, u8 stick );
+vec2s ms_get_stick      ( int gamepad, u8 stick  );
+f32 ms_get_stick_axis_x ( int gamepad, u8 stick );
+f32 ms_get_stick_axis_y ( int gamepad, u8 stick );
 // }}} INPUT
 
 // }} FUNCTION PROTOTYPES

@@ -1,4 +1,5 @@
 #pragma once
+#include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
 
@@ -277,4 +278,26 @@ enum Keys {
   Key_Reserved = 400,
 
   MS_KEY_COUNT = 512
+};
+
+enum GamepadStick {
+  Stick_Left,
+  Stick_Right
+};
+
+enum GameButton {
+  Button_DpadUp = SDL_GAMEPAD_BUTTON_DPAD_UP,
+  Button_DpadDown = SDL_GAMEPAD_BUTTON_DPAD_DOWN,
+  Button_DpadLeft = SDL_GAMEPAD_BUTTON_DPAD_LEFT,
+  Button_DpadRight = SDL_GAMEPAD_BUTTON_DPAD_RIGHT,
+  Button_FaceUp = SDL_GAMEPAD_BUTTON_NORTH,
+  Button_FaceDown = SDL_GAMEPAD_BUTTON_SOUTH,
+  Button_FaceLeft = SDL_GAMEPAD_BUTTON_WEST,
+  Button_FaceRight = SDL_GAMEPAD_BUTTON_EAST,
+  Button_L1 = SDL_GAMEPAD_BUTTON_LEFT_PADDLE1,
+  Button_L2 = SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,
+  Button_L3 = SDL_GAMEPAD_BUTTON_LEFT_STICK,
+  Button_R1 = SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1,
+  Button_R2 = SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,
+  Button_R3 = SDL_GAMEPAD_BUTTON_RIGHT_STICK,
 };

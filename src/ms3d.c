@@ -196,6 +196,12 @@ bool ms3d_load_model(ms3d_model_data *m, const char *path, d_allocator alloc, co
     dlog_debug("     >> Texture count: %i", m->num_textures);
     dlog_debug("     >> Image count: %zu", data->images_count);
     if(data->extras.data) {
+        dstr ext_json = {data->extras.data, strlen(data->extras.data)};
+        djson_err json_err = { 0 };
+        djson_node * extras = djson_parse_mem(ext_json, alloc, &json_err, true);
+        if(!json_err.had_err) {
+            m->extra = extras;
+        }
         dlog_debug("     >> Extras: %s", data->extras.data);
     }
 
@@ -232,12 +238,12 @@ bool ms3d_load_model(ms3d_model_data *m, const char *path, d_allocator alloc, co
     update_global_transforms(m);
 
     if(opts->load_skins && m->num_skins > 0) {
-        m->skins = d_calloc(m->num_skins, sizeof(ms3d_skin));
+        m->skins = dalloc_calloc(ctx.alloc, m->num_skins, sizeof(ms3d_skin));
         load_skin_data(ctx);
     }
 
-    if(m->num_anims > 0) {
-        m->anims = d_calloc(m->num_anims, sizeof(ms3d_anim));
+    if(opts->load_anims && m->num_anims > 0) {
+        m->anims = dalloc_calloc(ctx.alloc, m->num_anims, sizeof(ms3d_anim));
         load_anim_data(ctx);
     }
 
@@ -267,6 +273,12 @@ void load_node_data(struct mod_ctx ctx) {
         dest->name = dstr_from(src->name, ctx.alloc);
 
         if(src->extras.data) {
+            dstr ext_json = {src->extras.data, strlen(src->extras.data)};
+            djson_err json_err = { 0 };
+            djson_node * extras = djson_parse_mem(ext_json, ctx.alloc, &json_err, true);
+            if(!json_err.had_err) {
+                dest->extra = extras;
+            }
             dlog_debug("[Node::%.*s] extras: %s", dstr_fmt(dest->name), src->extras.data);
         }
 
@@ -306,6 +318,15 @@ void load_skin_data (struct mod_ctx ctx) {
         const cgltf_skin * src = &ctx.data->skins[i];
         ms3d_skin * skin = &(ctx.m->skins[i]);
         skin->name = dstr_from(src->name, ctx.alloc);
+
+        if(src->extras.data) {
+            dstr ext_json = {src->extras.data, strlen(src->extras.data)};
+            djson_err json_err = { 0 };
+            djson_node * extras = djson_parse_mem(ext_json, ctx.alloc, &json_err, true);
+            if(!json_err.had_err) {
+                skin->extra = extras;
+            }
+        }
 
         skin->num_joints = src->joints_count;
         skin->joints = dalloc_calloc(ctx.alloc, skin->num_joints, sizeof(int));
@@ -397,6 +418,15 @@ void load_anim_data( struct mod_ctx ctx ) {
         dest->num_tracks = src->channels_count;
         dest->tracks = dalloc_calloc(ctx.alloc, dest->num_tracks, sizeof(ms3d_anim_track));
         dest->name = dstr_from(src->name, ctx.alloc);
+
+        if(src->extras.data) {
+            dstr ext_json = {src->extras.data, strlen(src->extras.data)};
+            djson_err json_err = { 0 };
+            djson_node * extras = djson_parse_mem(ext_json, ctx.alloc, &json_err, true);
+            if(!json_err.had_err) {
+                dest->extra = extras;
+            }
+        }
 
         f32 max_time = 0;
 
@@ -762,49 +792,49 @@ void load_mesh_data (struct mod_ctx ctx, ms_vertex_layout layout) {
     d_allocator vert_alloc = darena_make_allocator(&vert_arena);
 
     for (int i = 0; i < (int)ctx.data->meshes_count; i++) {
-        cgltf_mesh * src_mesh = &(ctx.data->meshes[i]);
-        if(src_mesh->extras.data) dlog_debug("[Mesh::%s] extras: %s", src_mesh->name, src_mesh->extras.data);
+        cgltf_mesh * src = &(ctx.data->meshes[i]);
+        if(src->extras.data) dlog_debug("[Mesh::%s] extras: %s", src->name, src->extras.data);
 
         // each primitive turns into an ms3d_mesh
-        for(int j = 0; j < (int)src_mesh->primitives_count; j++) {
-            const cgltf_primitive* prim = &(src_mesh->primitives[j]);
+        for(int j = 0; j < (int)src->primitives_count; j++) {
+            const cgltf_primitive* prim = &(src->primitives[j]);
 
-            ms3d_mesh cmesh = {0};
-            cmesh.name = dstr_from(src_mesh->name, ctx.alloc);
+            ms3d_mesh dest = {0};
+            dest.name = dstr_from(src->name, ctx.alloc);
 
             switch(prim->type) {
-                case cgltf_primitive_type_points:         cmesh.prim_type = MS_PrimMode_Points;        break;
-                case cgltf_primitive_type_lines:          cmesh.prim_type = MS_PrimMode_Lines;         break;
-                case cgltf_primitive_type_line_loop:      cmesh.prim_type = MS_PrimMode_LineLoop;      break;
-                case cgltf_primitive_type_line_strip:     cmesh.prim_type = MS_PrimMode_LineStrip;     break;
-                case cgltf_primitive_type_triangles:      cmesh.prim_type = MS_PrimMode_Triangle;      break;
-                case cgltf_primitive_type_triangle_fan:   cmesh.prim_type = MS_PrimMode_TriangleFan;   break;
-                case cgltf_primitive_type_triangle_strip: cmesh.prim_type = MS_PrimMode_TriangleStrip; break;
+                case cgltf_primitive_type_points:         dest.prim_type = MS_PrimMode_Points;        break;
+                case cgltf_primitive_type_lines:          dest.prim_type = MS_PrimMode_Lines;         break;
+                case cgltf_primitive_type_line_loop:      dest.prim_type = MS_PrimMode_LineLoop;      break;
+                case cgltf_primitive_type_line_strip:     dest.prim_type = MS_PrimMode_LineStrip;     break;
+                case cgltf_primitive_type_triangles:      dest.prim_type = MS_PrimMode_Triangle;      break;
+                case cgltf_primitive_type_triangle_fan:   dest.prim_type = MS_PrimMode_TriangleFan;   break;
+                case cgltf_primitive_type_triangle_strip: dest.prim_type = MS_PrimMode_TriangleStrip; break;
                 default:
-                    dlog_warn("[MESH] %s, primitive number %i has an unknown primitive type: %i", src_mesh->name, j, prim->type);
+                    dlog_warn("[MESH] %s, primitive number %i has an unknown primitive type: %i", src->name, j, prim->type);
                 break;
             }
 
             if(prim->material) {
                 int index = (int)(prim->material - ctx.data->materials);
-                cmesh.mat_id = index;
+                dest.mat_id = index;
             } else {
-                cmesh.mat_id = -1;
+                dest.mat_id = -1;
             }
 
             const isize num_attrs = prim->attributes_count;
-            dlog_debug("[MESH] %s prim #%i has %li attributes", src_mesh->name, j, num_attrs);
+            // dlog_trace("[MESH] %s prim #%i has %li attributes", src_mesh->name, j, num_attrs);
             const isize num_verts = prim->attributes[0].data->count;
             isize num_index = 0;
 
-            cmesh.num_verts = num_verts;
+            dest.num_verts = num_verts;
 
             ms3d_vert_data * verts = dalloc_calloc(vert_alloc, num_attrs, sizeof(ms3d_vert_data));
             uint  * indices = NULL;
             if(prim->indices != NULL) {
                 num_index = prim->indices->count; 
                 indices = dalloc_calloc(vert_alloc, num_index, sizeof(uint));
-                cmesh.num_indices = prim->indices->count;
+                dest.num_indices = prim->indices->count;
                 cgltf_accessor_unpack_indices(prim->indices, indices, sizeof(uint), prim->indices->count);
             }
 
@@ -872,22 +902,31 @@ void load_mesh_data (struct mod_ctx ctx, ms_vertex_layout layout) {
                 verts[loaded++] = vdata;
             }
 
-            cmesh.num_attribs = loaded;
+            dest.num_attribs = loaded;
 
-            bool consumed = ctx.opts->vert_cb && ctx.opts->vert_cb(&cmesh, verts, loaded, indices, num_index, ctx.opts->vert_cb_data);
+            if(src->extras.data) {
+                dstr ext_json = {src->extras.data, strlen(src->extras.data)};
+                djson_err json_err = { 0 };
+                djson_node * extras = djson_parse_mem(ext_json, ctx.alloc, &json_err, true);
+                if(!json_err.had_err) {
+                    dest.extra = extras;
+                }
+            }
+
+            bool consumed = ctx.opts->vert_cb && ctx.opts->vert_cb(&dest, verts, loaded, indices, num_index, ctx.opts->vert_cb_data);
             if(!consumed) {
                 if(
-                    _validate_layout(cmesh.name, layout, verts, loaded) &&
-                    _upload_mesh(&cmesh, layout, verts, loaded, indices, vert_alloc)
+                    _validate_layout(dest.name, layout, verts, loaded) &&
+                    _upload_mesh(&dest, layout, verts, loaded, indices, vert_alloc)
                 ) {
                     if(ctx.mesh_id[i] < 0) {
                         ctx.mesh_id[i] = ctx.m->num_meshes;
                     }
-                    ctx.mesh_scratch[ctx.m->num_meshes] = cmesh;
+                    ctx.mesh_scratch[ctx.m->num_meshes] = dest;
                     ctx.m->num_meshes++;
                     ctx.mesh_count[i]++;
                 } else {
-                    dlog_error("[MESH] %.*s prim #%i failed to upload, skipping lol", dstr_fmt(cmesh.name), j);
+                    dlog_error("[MESH] %.*s prim #%i failed to upload, skipping lol", dstr_fmt(dest.name), j);
                 }
             }
             darena_clear(&vert_arena);            

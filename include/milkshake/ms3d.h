@@ -42,6 +42,8 @@ typedef struct ms3d_node {
 
   int mesh_id; int num_meshes;
   int skin_id;
+
+  djson_node * extra;
 } ms3d_node;
 
 typedef struct ms3d_mesh {
@@ -56,6 +58,8 @@ typedef struct ms3d_mesh {
   isize num_attribs;
   isize num_verts, num_indices;
   ms_draw_primitives prim_type;
+
+  djson_node * extra;
 } ms3d_mesh;
 
 typedef struct ms3d_skin {
@@ -63,6 +67,8 @@ typedef struct ms3d_skin {
   int * joints;
   mat4s * inv_bind;
   int num_joints;
+
+  djson_node * extra;
 } ms3d_skin;
 
 typedef struct ms3d_anim_track {
@@ -83,6 +89,8 @@ typedef struct ms3d_anim {
 
   int num_tracks;
   ms3d_anim_track *tracks;
+
+  djson_node * extra;
 } ms3d_anim;
 
 // helper struct that holds the data of a single vertex
@@ -126,6 +134,8 @@ typedef struct ms3d_model_data {
     , num_textures
     , num_materials
     ;
+
+  djson_node * extra;
 } ms3d_model_data;
 
 struct cgltf_material;
