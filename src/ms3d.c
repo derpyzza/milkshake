@@ -704,7 +704,7 @@ bool _upload_mesh(ms3d_mesh* mesh, const ms_vertex_layout layout, ms3d_vert_data
     }
 
     for(int vbo_id = 0; vbo_id < layout.num_vbos; vbo_id++) {
-        int stride = layout.strides[vbo_id];
+        int stride = layout.buffers[vbo_id].stride;
         u8* buf = dalloc_calloc(alloc, mesh->num_verts, stride);
 
         // pack attribute arrays into single buffer per vbo

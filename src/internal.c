@@ -20,7 +20,7 @@
 
 struct _core G_core;
 
-handle_events_cb user_event_cb = NULL;
+static handle_events_cb user_event_cb = NULL;
 
 void ms_set_event_callback(handle_events_cb cb) {
 	user_event_cb = cb;
@@ -201,14 +201,17 @@ void ms_update(void) {
 			}
 			case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
 		    int slot = _find_gamepad(ev.gaxis.which);
-		    if (slot >= 0 && SDL_abs(ev.gaxis.value) > 8000) { // deadzone, skip drift
+	    	// deadzone, skip drift
+		    if (slot >= 0 && SDL_abs(ev.gaxis.value) > 8000) {
 		      G_core.gamepad_used_frame = true;
 		    }
 		    break;
 		  }
 		}
 
-		if(user_event_cb != NULL) user_event_cb(ev);
+		if(user_event_cb != NULL) {
+			user_event_cb(ev);
+		}
 	}
 	
   G_core.mouse.prev_scroll = G_core.mouse.scroll;

@@ -23,6 +23,56 @@
 #include "milkshake/milkshake.h"
 #include "internal.h"
 
+static GLenum _gl_draw_prim(ms_draw_primitives prim) {
+	switch(prim) {
+		case MS_PrimMode_Points: return GL_POINTS; break;
+		case MS_PrimMode_Lines: return GL_LINES; break;
+		case MS_PrimMode_LineLoop: return GL_LINE_LOOP; break;
+		case MS_PrimMode_LineStrip: return GL_LINE_STRIP; break;
+		case MS_PrimMode_Triangle: return GL_TRIANGLES; break;
+		case MS_PrimMode_TriangleStrip: return GL_TRIANGLE_STRIP; break;
+		case MS_PrimMode_TriangleFan: return GL_TRIANGLE_FAN; break;
+		default: {
+			dlog_error("Invalid primitive value: %i", prim);
+			return GL_INVALID_ENUM;
+		} break;
+	}
+}
+
+static GLenum _gl_buffer_type(ms_buffer_type t) {
+	switch(t) {
+		case MS_BufferType_Vertex: return GL_ARRAY_BUFFER; break;
+		case MS_BufferType_Index: return GL_ELEMENT_ARRAY_BUFFER; break;
+		case MS_BufferType_ShaderStorage: return GL_SHADER_STORAGE_BUFFER; break;
+		case MS_BufferType_Uniform: return GL_UNIFORM_BUFFER; break;
+		case MS_BufferType_Texture: return GL_TEXTURE_BUFFER; break;
+
+		default:
+			return GL_INVALID_ENUM;
+		break;
+	}
+}
+
+static GLenum _gl_buffer_usage(ms_buffer_usage u) {
+	switch(u) {
+		case MS_BufferUsage_StaticDraw: return GL_STATIC_DRAW; break;
+		case MS_BufferUsage_StaticCopy: return GL_STATIC_COPY; break;
+		case MS_BufferUsage_StaticRead: return GL_STATIC_READ; break;
+
+		case MS_BufferUsage_StreamDraw: return GL_STREAM_DRAW; break;
+		case MS_BufferUsage_StreamCopy: return GL_STREAM_COPY; break;
+		case MS_BufferUsage_StreamRead: return GL_STREAM_READ; break;
+
+		case MS_BufferUsage_DynamicDraw: return GL_DYNAMIC_DRAW; break;
+		case MS_BufferUsage_DynamicCopy: return GL_DYNAMIC_COPY; break;
+		case MS_BufferUsage_DynamicRead: return GL_DYNAMIC_READ; break;
+
+		default:
+			return GL_INVALID_ENUM;
+		break;
+	}
+}
+
 int _gl_type_size(int t) {
   switch (t) {
     case GL_FLOAT: case GL_INT: case GL_UNSIGNED_INT: return 4;
@@ -46,7 +96,7 @@ ms_vertex_layout ms_vert_layout_resolve(ms_vertex_layout out) {
     }
   }
   for (int b = 0; b < out.num_vbos; b++) {
-  	out.strides[b] = cursor[b];
+  	out.buffers[b].stride = cursor[b];
   }
   return out;
 }
@@ -65,29 +115,29 @@ ms_vertex_layout ms_vert_layout_separate(ms_vertex_layout base) {
   return ms_vert_layout_resolve(base);
 }
 
-void ms_draw_elems(ms_vao vao, int prim_mode, int type, isize count, const int* start) {
+void ms_draw_elems(ms_vao vao, ms_draw_primitives prim_mode, int type, isize count, const int* start) {
 	ms_bind_vao(vao);
-	glDrawElements(prim_mode, count, type, start);
+	glDrawElements(_gl_draw_prim(prim_mode), count, type, start);
 	G_core.stats.num_draw_calls++;
 }
 
-void ms_draw_arrays(ms_vao vao, int prim_mode, int index, int num_verts) {
+void ms_draw_arrays(ms_vao vao, ms_draw_primitives prim_mode, int index, int num_verts) {
 	ms_bind_vao(vao);
-	glDrawArrays(prim_mode, index, num_verts);
+	glDrawArrays(_gl_draw_prim(prim_mode), index, num_verts);
 	G_core.stats.num_draw_calls++;
 }
 
-void ms_draw_elems_inst(ms_vao vao, int num_inst, int prim_mode, int type, isize count, const int* start) {
+void ms_draw_elems_inst(ms_vao vao, int num_inst, ms_draw_primitives prim_mode, int type, isize count, const int* start) {
 	ms_bind_vao(vao);
 
-	glDrawElementsInstanced(prim_mode, count, type, start, num_inst);
+	glDrawElementsInstanced(_gl_draw_prim(prim_mode), count, type, start, num_inst);
 
 	G_core.stats.num_draw_calls++;
 }
 
-void ms_draw_arrays_inst(ms_vao vao, int num_inst, int prim_mode, int index, int num_verts) {
+void ms_draw_arrays_inst(ms_vao vao, int num_inst, ms_draw_primitives prim_mode, int index, int num_verts) {
 	ms_bind_vao(vao);
-	glDrawArraysInstanced(prim_mode, index, num_verts, num_inst);
+	glDrawArraysInstanced(_gl_draw_prim(prim_mode), index, num_verts, num_inst);
 	G_core.stats.num_draw_calls++;
 }
 
@@ -143,17 +193,22 @@ isize _get_type_size(int type) {
 	}
 }
 
-ms_buffer ms_create_buffer(ms_buffertype type, ms_buffer_usage usage, isize size, const void * data) {
+static void _bind_buf_safe(ms_buffer buf) {
+	if (buf.type == MS_BufferType_Index) {
+		ms_bind_vao((ms_vao){0});
+	}
+	glBindBuffer(_gl_buffer_type(buf.type), buf.id);
+}
+
+ms_buffer ms_create_buffer(ms_buffer_type type, ms_buffer_usage usage, isize size, const void * data) {
 	ms_buffer out = {0};
 	out.size = size;
 	out.type = type;
 
 	glGenBuffers(1, &out.id);
-	glBindBuffer(type, out.id);
-	glBufferData(type, size, data, usage);
+	_bind_buf_safe(out);
+	glBufferData(_gl_buffer_type(type), size, data, _gl_buffer_usage(usage));
 
-	// unbind buffer, uhhhhh just because
-	// glBindBuffer(type, 0);
 	return out;
 }
 
@@ -161,10 +216,9 @@ void ms_destroy_buffer(ms_buffer buffer) {
 	glDeleteBuffers(1, &buffer.id);
 }
 
-
 void ms_vao_attach_vbo(int index, ms_vao vao, ms_buffer buffer, ms_vertex_layout layout) {
 	ms_bind_vao(vao);
-	glBindBuffer(buffer.type, buffer.id);
+	glBindBuffer(_gl_buffer_type(buffer.type), buffer.id);
 
 	dforeach(ms_vertex_attrib, attr, layout.attribs, layout.num_attribs) {
 		if(attr->vbo != index) continue;
@@ -179,7 +233,7 @@ void ms_vao_attach_vbo(int index, ms_vao vao, ms_buffer buffer, ms_vertex_layout
 			  attr->loc,
 			  attr->size,
 			  attr->type,
-			  layout.strides[index],
+			  layout.buffers[index].stride,
 			  (const void*) attr->offset
 			);
 		} else {
@@ -188,16 +242,30 @@ void ms_vao_attach_vbo(int index, ms_vao vao, ms_buffer buffer, ms_vertex_layout
 			  attr->size,
 			  attr->type,
 			  attr->normalized,
-			  layout.strides[index],
+			  layout.buffers[index].stride,
 			  (const void*) attr->offset
 			);
 		}
+
+		// NOTE: Add some mechanism to ensure that step_rate gets set to 1 by default somehow
+		int step =
+			layout.buffers[index].step_func == MS_VertStep_PerVertex
+			? MS_VertStep_PerVertex // i.e 0 
+			: (layout.buffers[index].step_rate > 0 ? layout.buffers[index].step_rate : 1)
+			;
+		glVertexAttribDivisor(attr->loc, step);
 	}
+}
+
+void ms_buffer_update(ms_buffer buf, isize offset, isize size, const void * data) {
+	dassert(offset + size <= buf.size, "Trying to upload larger sized buffer than is allocated");
+	_bind_buf_safe(buf);
+	glBufferSubData(_gl_buffer_type(buf.type), offset, size, data);
 }
 
 void ms_vao_attach_ebo(ms_vao vao, ms_buffer buffer) {
 	ms_bind_vao(vao);
-	glBindBuffer(buffer.type, buffer.id);
+	glBindBuffer(_gl_buffer_type(buffer.type), buffer.id);
 	ms_bind_vao((ms_vao){0});
 }
 

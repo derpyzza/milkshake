@@ -2,25 +2,26 @@
 milkshake — tiny gamedev framework.
 
 >[!Note]
-> this library is currently under development and everything you see here is subject to change
+> This library is currently under development and everything you see here is subject to change
 >
-> i haven't fully decided on what i want the final library to work like
-> so the library is currently going through a heavy experimental phase where i try out ideas
+> I haven't fully decided on what I want the final library to work like
+> so the library is currently going through a heavy experimental phase where I try out ideas
 > and potentially discard them
 
-this is an attempt to take some scattered engines and games i've made with opengl and
-combine them all into one handy little library so i don't have to continually
+This is an attempt to take some scattered engines and games I've made with opengl+SDL3 and
+combine them all into one handy little library so I don't have to continually
 keep copy pasting the same initialization code over and over again per project.
 
-calling raw opengl functions while using this library is expected and encouraged, as the library doesn't wrap over a lot of opengl functionality.
+Calling raw opengl or SDL3 functions while using this library is expected and encouraged, as the library doesn't wrap over a lot of opengl or SDL3 functionality.
 
-currently this is targetting opengl 3.0 as the main rendering backend.
-however, i'd like to target a handful of extra backends in the future, namely:
+Currently this is targetting opengl 3.0 as the main rendering backend.
+However, I'd like to target a handful of extra backends in the future, namely:
 - GLES for running on android
 - webgl2 for the web
 - Software renderer for fun :)
+- Non-SDL backends? ( glfw, custom )
 
-do note though that the library won't wrap over any limitations of any of those
+Do note though that the library won't wrap over any limitations of any of those
 APIs, and you as the user are expected to know the shortcomings of the opengl versions
 you're using and structure your program accordingly. the library will do the barest
 minimum by making sure the correct functions are being used internally for the chosen
@@ -30,34 +31,28 @@ contents:
 - milkshake.h:
   the necessary basics ( gl + sdl wrapper )
   - window and gl context creation
-  - timer functionality
   - input management
   - viewport and render-to-texture functionality
   - shader loading and compilation
   - vertex layout structs
 
-- app.h:
-  tiny application wrapper similar to sokol_app.h that simply wraps over
+- ms_app.h:
+  Tiny application wrapper similar to [sokol_app.h](https://github.com/floooh/sokol/blob/master/sokol_app.h) that simply wraps over
   the main game loop stuff and provides a simple callback based api to use.
   
-  recommended mainly for jams and small prototypes.
-  for larger games i'd recommend controlling the main loop yourself.
+  Recommended mainly for jams and small prototypes.
+  For larger games i'd recommend controlling the main loop yourself.
 
-- 2D.h:
+- ms_2D.h:
   handy features for 2D rendering
     - sprite batcher
 
 planned:
 - text renderer
-- simple tilemap renderer
 - 2D renderer:
   - line rendering
   - curve rendering ( bezier )
-  - quads
-  - circles
   - regular polygons with arbitrary number of sides ( maybe capped at like 10 or 12? )
-  - textured versions of all those
-  - pixel/point rendering?
   
 - 3D.h: 3D rendering stuff:
   - gltf model loading
@@ -147,9 +142,17 @@ main(void) {
 ```
 
 # Why's it called milkshake?
-because i had a really nice strawberry cheesecake milkshake once and i named my engine that i was working on at the time "cheesecake" after it.
-a lot of the basic code in this library was taken from that engine, so i named it milkshake.
-it really was a really nice milkshake.
+Because I had a really nice strawberry cheesecake milkshake once and I named my engine that I was working on at the time "cheesecake" after it.
+A lot of the basic code in this library was taken from that engine, so I named it milkshake.
+It really was a really nice milkshake.
+
+
+# See also
+Milkshake is heavily inspired by these libraries, and I've learned from and adapted a lot of their design to design milkshake:
+- sokol [https://github.com/floooh/sokol]
+- raylib [https://github.com/raysan5/raylib]
+- bgfx [https://github.com/bkaradzic/bgfx/]
+- SDL's GPU API [https://github.com/libsdl-org/SDL/blob/main/include/SDL3/SDL_gpu.h]
 
 # License
 MIT License
@@ -164,8 +167,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 additionally, the library also uses the following libraries:
   - SDL3
-  - CGLM
-  - STB_IMAGE
-
-all under their own licenses. i'll figure out how to credit them properly in a moment, for now im just noting this down in-case i forget
+  - cglm
+  - stb_image
+  - cgltf
+  - glad
+all under their own licenses.
 

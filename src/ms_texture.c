@@ -23,13 +23,14 @@ void ms_destroy_texture(ms_texture tex) {
 void ms_bind_texture(ms_texture texture) {
 	if(G_core.gl_data.current_texture.id != texture.id) {
 		glBindTexture(GL_TEXTURE_2D, texture.id);
+		G_core.gl_data.current_texture = texture;
 	}
 }
 
 void ms_bind_texture_slot(ms_texture texture, int slot) {
 	dassert(slot > -1, "texture slot must not be negative")
 	glActiveTexture(GL_TEXTURE0 + slot);
-	glBindTexture(GL_TEXTURE_2D, texture.id);
+	ms_bind_texture(texture);
 }
 
 void image_get_fmt(int format, int *infmt, int* outfmt) {
@@ -87,6 +88,8 @@ ms_create_texture(
 	  data
 	);
 	glGenerateMipmap(GL_TEXTURE_2D);
+
+	glBindTexture(GL_TEXTURE_2D, 0);
 
 	return out;
 }

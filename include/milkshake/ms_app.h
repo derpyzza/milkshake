@@ -1,4 +1,5 @@
 #pragma once
+#include <SDL3/SDL_oldnames.h>
 #include <SDL3/SDL_video.h>
 #include <libderp/derp.h>
 #include "milkshake.h"
@@ -30,11 +31,14 @@ ms_app_desc ms_main(int argc, char* argv[]);
 // signals a shutdown event
 void msapp_quit(void);
 
+// NOTE: These functions must NOT be called before ms_main.
+// they are safe to call in the user-provided callbacks however
 vec2s msapp_window_size(void);
 f32 msapp_window_w(void);
 f32 msapp_window_h(void);
 char* msapp_window_get_title(void);
 void msapp_window_set_title(char* title);
+SDL_Window* msapp_window_handle(void);
 
 #if defined(MS_APP_IMPL)
 
@@ -60,6 +64,10 @@ char* msapp_window_get_title(void) {
 void msapp_window_set_title(char* title) {
   __app_window.title = title;
   SDL_SetWindowTitle(__app_window.handle, title);
+}
+
+SDL_Window* msapp_window_handle(void) {
+  return __app_window.handle;
 }
 
 void msapp_quit(void) {
@@ -99,6 +107,11 @@ int main(int argc, char* argv[]) {
   a = ms_main(argc, argv);
   app = &a;
   ms_run(app);
+
+  glFinish();
+	SDL_GL_DeleteContext(__app_window.gl_ctx);
+	SDL_DestroyWindow(__app_window.handle);
+	SDL_Quit();
   return 0;
 }
 

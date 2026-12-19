@@ -5,8 +5,6 @@
  * 
  * This file is released under the terms of the MIT license.
  * Read LICENSE for more information.
- *
- * no LLMS were used to write the code in this library.
 */ 
 
 #pragma once
@@ -174,8 +172,8 @@ void ms2d_poly_submit(
 
 static const ms_vertex_layout MS2D_VERTLAYOUT_SPRITE = {
   .num_attribs = 3,
-  .num_vbos = 0,
-  .strides[0] = 4 * sizeof(float) + sizeof(u32),
+  .num_vbos = 1,
+  .buffers[0].stride = 4 * sizeof(float) + sizeof(u32),
   .attribs = (ms_vertex_attrib[]){
     {
       .loc = 0,

@@ -5,8 +5,6 @@
  * 
  * This file is released under the terms of the MIT license.
  * Read LICENSE for more information.
- *
- * no LLMS were used to write the code in this library.
 */ 
 
 #pragma once
@@ -24,13 +22,24 @@
 // 	  rendering that texture to the screen a lot less annoying. currently there's a lot
 //    of annoying song-and-dance that i have to do to get one damn render texture drawing
 //    to the screen >:(
+//  > For when/if i move on to adding separate GPU API backends for this library, i'll need
+//    to think of some sort of mechanism for managing those backends. The sokol strategy of
+//    just using one single backend configured at compile time is a fine strategy and one that
+//    i'll likely end up using. But, if i end up implementing a vulkan backend for instance, i
+//    think i'd like it if i gave the user the option to swap backends at runtime ( either
+//    live, or requiring a restart. either works ). For this, i'd have to set up some way for
+//    the library to be able to be compiled with multiple backends at once, and then load
+//    in only one of them at runtime in order to actually use it. I could probably set up
+//    some sort of Vtable or something for that, not sure yet but i'd like to note this down
+//    in any case
 // 
 // 
 // TODO:
+// 	> [half-done] implement instanced drawing functions
+// 	> [half-done] implement gamepad functions
+// 		- need helper functions to support like querying controllers and such
 //  > implement support for textures that aren't just 2D textures
 // 	> implement a basic text renderer that uses the spritebatch functions
-// 	> implement instanced drawing functions
-// 	> implement gamepad functions
 // 	> wrap G_core.gl_ctx in a #ifdef guard that takes it out if the
 // 		rendering backend being used is not an opengl one.
 // 		im not sure what kind of alternative backends i'd like to add yet, but
@@ -156,46 +165,46 @@ typedef enum ms_uniform_type{
 	MS_UNIFORM_COUNT
 } ms_uniform_type;
 
-enum ms_vertex_format_type {
-	MS_VertexFormat_Float,
-	MS_VertexFormat_Float2,
-	MS_VertexFormat_Float3,
-	MS_VertexFormat_Float4,
+// NOTE: Unused right now, fix later.
+typedef enum ms_vert_format {
+	MS_VertFormat_Float,
+	MS_VertFormat_Float2,
+	MS_VertFormat_Float3,
+	MS_VertFormat_Float4,
 
-	MS_VertexFormat_Int,
-	MS_VertexFormat_Int2,
-	MS_VertexFormat_Int3,
-	MS_VertexFormat_Int4,
+	MS_VertFormat_Int,
+	MS_VertFormat_Int2,
+	MS_VertFormat_Int3,
+	MS_VertFormat_Int4,
 
-	MS_VertexFormat_Uint,
-	MS_VertexFormat_Uint2,
-	MS_VertexFormat_Uint3,
-	MS_VertexFormat_Uint4,
+	MS_VertFormat_Uint,
+	MS_VertFormat_Uint2,
+	MS_VertFormat_Uint3,
+	MS_VertFormat_Uint4,
 
-	MS_VertexFormat_Sampler2D,
+	MS_VertFormat_Byte4,
+	MS_VertFormat_UByte4,
+
+	MS_VertFormat_Short2,
+	MS_VertFormat_Short4,
+	MS_VertFormat_UShort2,
+	MS_VertFormat_UShort4,
 
 	MS_VERTEXFORMAT_COUNT
-};
+} ms_vert_format;
  
 
 // these are modelled off of the default vertex attributes
 // that gltf supports ( as they're the most common attributes you'll use )
 typedef enum ms_vert_attr_kinds {
   MS_VertKind_Invalid,
-  // vec3 float
-  MS_VertKind_Position,
-  // vec3 float
-  MS_VertKind_Normal,
-  // vec4 float
-  MS_VertKind_Tangent,
-  // vec2 float
-  MS_VertKind_TexCoord_N,
-  // vec4 float or uint32_t modelled as a vec4 ubyte
-  MS_VertKind_Colour_N,
-  // vec4 int
-  MS_VertKind_Joints_N,
-  // vec4 float
-  MS_VertKind_Weights_N,
+  MS_VertKind_Position,   // vec3 float
+  MS_VertKind_Normal,     // vec3 float
+  MS_VertKind_Tangent,    // vec4 float
+  MS_VertKind_TexCoord_N, // vec2 float
+  MS_VertKind_Colour_N,   // vec4 float or uint32_t modelled as a vec4 ubyte
+  MS_VertKind_Joints_N,   // vec4 int
+  MS_VertKind_Weights_N,  // vec4 float
 
   MS_VertKind_Custom_N,
 
@@ -214,63 +223,103 @@ static const char* ms_vert_attr_names[MS_VERTKIND_COUNT] = {
 	"CUSTOM_N"
 };
 
+// NOTE: unused for now, fix later
 typedef enum ms_cull_mode {
   MS_CullMode_None,
   MS_CullMode_Back,
   MS_CullMode_Front,
+  MS_CULLMODE_COUNT
 } ms_cull_mode;
 
+// NOTE: unused for now, fix later
 typedef enum ms_blend_mode {
   MS_BlendMode_Opaque,
   MS_BlendMode_Alpha,
   MS_BlendMode_Mask,
+  MS_BLENDMODE_COUNT
 } ms_blend_mode;
 
+// NOTE: change this to not use the GL_[PRIM] values,
+// and instead make this a normal enum. this will come
+// in handy later if i want to start implementing non-gl
+// backends to the library.
 typedef enum ms_draw_primitives {
-  MS_PrimMode_Points        = GL_POINTS,
-  MS_PrimMode_Lines         = GL_LINES,
-  MS_PrimMode_LineLoop      = GL_LINE_LOOP,
-  MS_PrimMode_LineStrip     = GL_LINE_STRIP,
-  MS_PrimMode_Triangle      = GL_TRIANGLES,
-  MS_PrimMode_TriangleStrip = GL_TRIANGLE_STRIP,
-  MS_PrimMode_TriangleFan   = GL_TRIANGLE_FAN,
+  MS_PrimMode_Points,
+  MS_PrimMode_Lines,
+  MS_PrimMode_LineLoop,
+  MS_PrimMode_LineStrip,
+  MS_PrimMode_Triangle,
+  MS_PrimMode_TriangleStrip,
+  MS_PrimMode_TriangleFan,
 
   MS_PRIMMODE_COUNT,
 } ms_draw_primitives;
 
+// NOTE: uh... what was this one for again?
 typedef enum ms_poly_mode {
   MS_PolyMode_Fill,
-  MS_PolyMode_Wire
+  MS_PolyMode_Wire,
+  MS_POLYMODE_COUNT,
 } ms_poly_mode;
 
-typedef enum ms_buffertype {
+typedef enum ms_texture_type {
+	MS_Texture2D,
+	MS_Texture3D,
+	MS_TextureCube,
+	MS_TextureCubeArray,
+
+	MS_TEXTURE_COUNT
+} ms_texture_type;
+
+// NOTE: Same problem as ms_draw_primitives
+typedef enum ms_buffer_type {
 	MS_BufferType_Invalid,
-	MS_BufferType_Vertex        = GL_ARRAY_BUFFER,
-	MS_BufferType_Index         = GL_ELEMENT_ARRAY_BUFFER,
-	MS_BufferType_ShaderStorage = GL_SHADER_STORAGE_BUFFER,
-	MS_BufferType_Uniform       = GL_UNIFORM_BUFFER,
-} ms_buffertype;
+	MS_BufferType_Vertex,
+	MS_BufferType_Index,
+	MS_BufferType_Uniform,
+	MS_BufferType_Texture,
+	// NOTE: not available on opengl versions under 4.3
+	MS_BufferType_ShaderStorage,
 
+	MS_BUFFERTYPE_COUNT
+} ms_buffer_type;
+
+// NOTE: Same problem as ms_draw_primitives
 typedef enum ms_buffer_usage {
-	MS_BufferUsage_StreamDraw = GL_STREAM_DRAW,
-	MS_BufferUsage_StreamRead = GL_STREAM_READ,
-	MS_BufferUsage_StreamCopy = GL_STREAM_COPY,
+	MS_BufferUsage_StaticDraw,
+	MS_BufferUsage_StaticRead,
+	MS_BufferUsage_StaticCopy,
 
-	MS_BufferUsage_StaticDraw = GL_STATIC_DRAW,
-	MS_BufferUsage_StaticRead = GL_STATIC_READ,
-	MS_BufferUsage_StaticCopy = GL_STATIC_COPY,
+	MS_BufferUsage_StreamDraw,
+	MS_BufferUsage_StreamRead,
+	MS_BufferUsage_StreamCopy,
 
-	MS_BufferUsage_DynamicDraw = GL_DYNAMIC_DRAW,
-	MS_BufferUsage_DynamicRead = GL_DYNAMIC_READ,
-	MS_BufferUsage_DynamicCopy = GL_DYNAMIC_COPY,
+	MS_BufferUsage_DynamicDraw,
+	MS_BufferUsage_DynamicRead,
+	MS_BufferUsage_DynamicCopy,
+
+	MS_BUFFERUSAGE_COUNT
 } ms_buffer_usage;
 
+// NOTE: Same problem as ms_draw_primitives
+// also, this is unused too afaik, fix that.
 enum ms_attachment {
 	MS_ATTACHMENT_COLOR_N = GL_COLOR_ATTACHMENT0,
 	MS_ATTACHMENT_DEPTH = GL_DEPTH_ATTACHMENT,
 	MS_ATTACHMENT_STENCIL = GL_STENCIL_ATTACHMENT,
-	MS_ATTACHMENT_DEPTH_STENCIL = GL_DEPTH_STENCIL_ATTACHMENT
+	MS_ATTACHMENT_DEPTH_STENCIL = GL_DEPTH_STENCIL_ATTACHMENT,
+
+	MS_ATTACHMENT_COUNT
 };
+
+// Used in vertex layouts, to determine how to iterate
+// over the vertices for instanced rendering
+// defaults to PerVertex
+typedef enum ms_vertex_step {
+	MS_VertStep_PerVertex,
+	MS_VertStep_PerInstance,
+	MS_VertStep_Count
+} ms_vertex_step;
 
 // }} ENUMS
 
@@ -338,8 +387,10 @@ typedef struct ms_pipeline {
 typedef struct ms_vertex_attrib {
 	int loc;  // shader location
 	int vbo;  // used only for when you've got multiple vbos going
+
 	// component size i.e float, vec2, vec3, etc.
 	// you just specify a number though, 1, 2, 3 etc.
+	// TODO: replace size and type with ms_vert_format
 	int size;
 	int type; // GL_FLOAT, GL_INTEGER, etc
 	bool normalized;
@@ -361,6 +412,12 @@ typedef struct ms_vertex_attrib {
 	// to
 	ms_vert_attr_kinds attr_kind;
 
+	// These two are meant to be used in tandem.
+	// optional marks an attribute as optional so that any loaders you use
+	// can just shrug and move on if the attribute isn't found in the source.
+	// If an attribute is marked as optional and it's not found in the source,
+	// and a fallback value is provided ( i.e fallback._i or fallback._f are
+	// non-NULL ), then the fallback value is used instead.
 	bool optional;
 	union {
 		float * _f;
@@ -368,18 +425,25 @@ typedef struct ms_vertex_attrib {
 	} fallback;
 } ms_vertex_attrib;
 
+typedef struct ms_buffer_layout {
+	int stride;
+	ms_vertex_step step_func;
+	// only applies if step_func is MS_VertStep_PerInstance
+	// defaults to 1
+	int step_rate;
+} ms_buffer_layout;
 
 typedef struct ms_vertex_layout {
 	int num_attribs; int num_vbos;
 
 	ms_vertex_attrib * attribs;
-	int strides[MS_MAX_VBOS];
+	ms_buffer_layout buffers[MS_MAX_VBOS];
 } ms_vertex_layout;
 
 
 typedef struct ms_buffer {
 	u32 id;
-	ms_buffertype type;
+	ms_buffer_type type;
 	isize size;
 } ms_buffer;
 
@@ -407,7 +471,7 @@ static const f32 ms_error_col[4] = {
 static const ms_vertex_layout MS_VERTLAYOUT_POSCOL = {
 	.num_attribs = 2,
 	.num_vbos = 1,
-	.strides[0] = 7 * sizeof(float),
+	.buffers[0].stride = 7 * sizeof(float),
 	.attribs = (ms_vertex_attrib[]){
 		{
 			.loc = 0,
@@ -436,7 +500,7 @@ static const ms_vertex_layout MS_VERTLAYOUT_POSCOL = {
 static const ms_vertex_layout MS_VERTLAYOUT_POSUV = {
 	.num_attribs = 2,
 	.num_vbos = 1,
-	.strides[0] = 5 * sizeof(float),
+	.buffers[0].stride = 5 * sizeof(float),
 	.attribs = (ms_vertex_attrib[]){
 		{
 			.loc = 0,
@@ -463,7 +527,7 @@ static const ms_vertex_layout MS_VERTLAYOUT_POSUV = {
 static const ms_vertex_layout MS_VERTLAYOUT_POSUVCOL = {
 	.num_attribs = 3,
 	.num_vbos = 1,
-	.strides[0] = 9 * sizeof(float),
+	.buffers[0].stride = 9 * sizeof(float),
 	.attribs = (ms_vertex_attrib[]){
 		{
 			.loc = 0,
@@ -502,7 +566,7 @@ static const ms_vertex_layout MS_VERTLAYOUT_POSUVCOL = {
 static const ms_vertex_layout MS_VERTLAYOUT_LIT = {
 	.num_attribs = 4,
 	.num_vbos = 1,
-	.strides[0] = 12 * sizeof(float),
+	.buffers[0].stride = 12 * sizeof(float),
 	.attribs = (ms_vertex_attrib[]){
 		// position, vec3f
 		{
@@ -553,7 +617,7 @@ static const ms_vertex_layout MS_VERTLAYOUT_LIT = {
 static const ms_vertex_layout MS_VERTLAYOUT_SKINNED = {
 	.num_attribs = 6,
 	.num_vbos = 1,
-	.strides[0] = 16 * sizeof(float) + 4 * sizeof(int),
+	.buffers[0].stride = 16 * sizeof(float) + 4 * sizeof(int),
 	.attribs = (ms_vertex_attrib[]){
 		// position, vec3f
 		{
@@ -722,7 +786,6 @@ ms_texture ms_create_texture( int w, int h, int infmt, int outfmt, const void* d
 ms_texture ms_load_texture( const char* path, const ms_sampler * sampler );
 ms_texture ms_load_texture_from_memory( const u8* data, int data_len, const ms_sampler * sampler );
 void ms_bind_texture(ms_texture texture);
-// UNIMPLEMENTED:
 void ms_bind_texture_slot(ms_texture texture, int slot);
 void ms_destroy_texture(ms_texture tex);
 
@@ -736,7 +799,8 @@ void ms_vao_attach_ebo(ms_vao vao, ms_buffer ebo);
 
 // NOTE:
 // if usage is any of the DYNAMIC_* types then data may be NULL
-ms_buffer ms_create_buffer(ms_buffertype type, ms_buffer_usage usage, isize size, const void * data);
+ms_buffer ms_create_buffer(ms_buffer_type type, ms_buffer_usage usage, isize size, const void * data);
+void ms_buffer_update(ms_buffer buf, isize offset, isize size, const void * data);
 void ms_destroy_buffer(ms_buffer buffer);
 
 // === FRAMEBUFFERS ===
@@ -761,11 +825,11 @@ void            ms_destroy_rbo(ms_renderbuffer);
 // NOTE:
 // is there some way i can get rid of or abstract away the `prim_mode` and `type`
 // parameters?
-void ms_draw_elems(ms_vao vao, int prim_mode, int type, isize count, const int* start);
-void ms_draw_arrays(ms_vao vao, int prim_mode, int index, int num_verts);
+void ms_draw_elems(ms_vao vao, ms_draw_primitives prim, int type, isize count, const int* start);
+void ms_draw_arrays(ms_vao vao, ms_draw_primitives prim, int index, int num_verts);
 
-void ms_draw_elems_inst(ms_vao vao, int num_inst, int prim_mode, int type, isize count, const int* start);
-void ms_draw_arrays_inst(ms_vao vao, int num_inst, int prim_mode, int index, int num_verts);
+void ms_draw_elems_inst(ms_vao vao, int num_inst, ms_draw_primitives prim, int type, isize count, const int* start);
+void ms_draw_arrays_inst(ms_vao vao, int num_inst, ms_draw_primitives prim, int index, int num_verts);
 
 // {{{ INPUT
 // KEYBOARD FUNCTIONS

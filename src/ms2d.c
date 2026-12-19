@@ -129,12 +129,11 @@ void ms2d_flush(void) {
     return;
   }
 
-  glBindBuffer(GL_ARRAY_BUFFER, cur_batch->vbo.id); 
-  glBufferSubData(
-      GL_ARRAY_BUFFER, 
-      0, 
-      cur_batch->num_verts * sizeof(sprite_vertex), 
-      cur_batch->verts
+  ms_buffer_update(
+    cur_batch->vbo,
+    0,
+    cur_batch->num_verts * sizeof(sprite_vertex),
+    cur_batch->verts
   );
 
   for(int i = 0, offset = 0; i < cur_batch->num_drawcalls; i++) {

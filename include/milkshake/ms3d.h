@@ -173,4 +173,22 @@ typedef struct {
   bool load_anims; bool load_skins;
 } ms3d_model_opts;
 
+typedef struct {
+  ms3d_vert_cb vert_cb;
+
+  void * vert_cb_data;
+  bool bake_transforms;
+} ms3d_mesh_opts;
+
 bool ms3d_load_model( ms3d_model_data * model, const char* path, d_allocator alloc, const ms3d_model_opts * opts );
+
+// UNIMPLEMENTED:
+// grabs a list of static meshes from a gltf model
+bool ms3d_load_meshes(ms3d_mesh * meshes, int * mesh_count, const char* path, d_allocator alloc, const ms3d_mesh_opts * opts);
+
+// UNIMPLEMENTED:
+ms_buffer ms3d_mesh_attach_buffer(ms3d_mesh *m, const ms_vertex_layout *layout, int vbo_slot, ms_buffer_usage usage, isize capacity);
+// UNIMPLEMENTED:
+void ms3d_mesh_draw(const ms3d_mesh *m, int instance_count);
+// UNIMPLEMENTED:
+void ms3d_mesh_destroy(ms3d_mesh *m);
