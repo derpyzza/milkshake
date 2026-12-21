@@ -1,4 +1,4 @@
-#include <milkshake/milkshake.h>
+#include "milkshake/milkshake.h"
 
 const static dstr vert = dstr(
 "#version 330 core\n"
@@ -73,7 +73,7 @@ static const uint indices[] = {
 static const ms_vertex_layout layout = {
   .num_attribs = 3,
   .num_vbos = 1,
-  .strides[0] = 3 * sizeof(float) + sizeof(u32),
+  .buffers[0].stride = 3 * sizeof(float) + sizeof(u32),
   .attribs = (ms_vertex_attrib[]){
     {
       .loc = 0,

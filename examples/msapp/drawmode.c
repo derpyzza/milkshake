@@ -1,14 +1,14 @@
 #include "milkshake/milkshake.h"
 #include <SDL3/SDL_stdinc.h>
 #define MS_APP_IMPL
-#include <milkshake/ms_app.h>
-#include <milkshake/ms2d.h>
+#include "milkshake/ms_app.h"
+#include "milkshake/ms2d.h"
 
 #define WIN_W 800
 #define WIN_H 800
 
 struct {
-  ms2d_renderbatch batch;
+  ms_renderbatch batch;
   ms_shader shader;
   ms_uniform u_proj, u_view;
   mat4s proj;
@@ -81,7 +81,7 @@ void gameloop(void) {
   u32 cols[3] = { MS_RED, MS_BLUE, MS_GREEN };
   f32 nums[3] = { 1, 3, 5 };
   for(int mode = 0; mode < 3; mode++) {
-    ms2d_draw_mode(abs(mode-3)-1);
+    ms2d_batchmode(abs(mode-3)-1);
     for(int s = 0; s < 3; s++) {
       ms2d_rectr((WIN_W-100) * nums[s]/5 - 25, (WIN_H-100)*(nums[mode]/5) - 25, RECT_SIZE, RECT_SIZE, state.t * spd, cols[s]-3);
     }

@@ -23,7 +23,7 @@ typedef struct {
 sprite sprites[NUM_SPRITES] = { 0 };
 sprite * last_sprite = NULL;
 
-ms2d_renderbatch batch;
+ms_renderbatch batch;
 vec2s ball_size = {{64, 64}};
 vec2s mpos;
 

@@ -1,3 +1,12 @@
+/* milkshake/ms_app.h
+ * application wrapper library
+ * 
+ * Copyright (c) 2026 derpyzza
+ * 
+ * This file is released under the terms of the MIT license.
+ * Read LICENSE for more information.
+*/ 
+
 #pragma once
 #include <SDL3/SDL_oldnames.h>
 #include <SDL3/SDL_video.h>
@@ -109,7 +118,7 @@ int main(int argc, char* argv[]) {
   ms_run(app);
 
   glFinish();
-	SDL_GL_DeleteContext(__app_window.gl_ctx);
+	SDL_GL_DestroyContext(__app_window.gl_ctx);
 	SDL_DestroyWindow(__app_window.handle);
 	SDL_Quit();
   return 0;

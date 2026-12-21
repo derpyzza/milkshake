@@ -8,7 +8,8 @@
 */ 
 
 #pragma once
-#include <milkshake/milkshake.h>
+#include "milkshake/milkshake.h"
+#include "ms_renderbatch.h"
 
 #ifdef __cplusplus
   extern "C" {
@@ -30,37 +31,11 @@
 #define MS2D_ORIGIN_CENTER       (vec2s){{ 0,  0}}
 
 
-// drawmode defines how the vertices in a renderbatch are actually laid out
-// and then rendered.
-// lines renders in groups of two verts, tris in threes, and quads in fours
-typedef enum ms2d_drawmode {
-  MS2D_DRAWMODE_LINES,
-  MS2D_DRAWMODE_TRIS,
-  MS2D_DRAWMODE_QUADS
-} ms2d_drawmode;
-
 typedef struct sprite_vertex {
   vec2s pos;
   vec2s uv;
   u8    col[4];
 } sprite_vertex;
-
-typedef struct ms2d_drawcall {
-  ms2d_drawmode mode;
-  int vert_align, num_verts;
-  ms_texture texture;
-} ms2d_drawcall;
-
-typedef struct ms2d_renderbatch {
-  isize num_verts, max_verts;
-  sprite_vertex * verts;
-
-  isize num_drawcalls, max_drawcalls;
-  ms2d_drawcall * drawcalls;
-
-  ms_vao vao;
-  ms_buffer vbo, ebo;
-} ms2d_renderbatch;
 
 typedef struct {
   vec2s pos;      // screen pos in pixels
@@ -89,14 +64,13 @@ typedef struct {
 // the default values are:
 // - MS_DEFAULT_QUADS: 1024
 // - MS_DEFAULT_DRAWCALLS: 32
-ms2d_renderbatch ms2d_new_renderbatch(void);
-ms2d_renderbatch ms2d_create_renderbatch(isize num_quads, isize num_draw_calls);
-void ms2d_destroy_renderbatch(ms2d_renderbatch * batch);
-void ms2d_renderbatch_flush(ms2d_renderbatch * batch);
+ms_renderbatch ms2d_new_renderbatch(void);
+ms_renderbatch ms2d_create_renderbatch(isize num_quads, isize num_draw_calls, d_allocator alloc);
+void ms2d_destroy_renderbatch(ms_renderbatch * batch);
 void ms2d_flush(void);
-void ms2d_bind_renderbatch(ms2d_renderbatch* batch);
+void ms2d_bind_renderbatch(ms_renderbatch* batch);
 
-void ms2d_draw_mode(ms2d_drawmode mode);
+void ms2d_batchmode(ms_batchmode mode);
 
 typedef struct {
   f32 x, y, w, h;
@@ -164,7 +138,7 @@ ms2d_sprite ms2d_create_sprite(vec2s pos, vec2s size, vec2s tex_pos, vec2s tex_s
 
 // submit a polygon to the batch
 void ms2d_poly_submit(
-  ms2d_drawmode mode,
+  ms_batchmode mode,
   ms_texture tex,
   sprite_vertex* verts,
   uint num_verts
@@ -242,8 +216,6 @@ static inline const dstr ms2d_fragment_shader(void) {
 // is just a handy shortcut to compiling the shader yourself via
 // ms2d_vertex_shader() and ms2D_fragment_shader()
 ms_shader ms2d_sprite_shader(void);
-// creates and returns the default texture: a 1x1 white pixel :)
-ms_texture ms2d_default_texture(void);
 
 #ifdef __cplusplus
 	}

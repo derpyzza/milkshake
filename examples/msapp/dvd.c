@@ -1,13 +1,13 @@
 #include <SDL3/SDL_stdinc.h>
 #define MS_APP_IMPL
-#include <milkshake/ms_app.h>
-#include <milkshake/ms2d.h>
+#include "milkshake/ms_app.h"
+#include "milkshake/ms2d.h"
 
 #define WIN_W 800
 #define WIN_H 800
 
 struct {
-  ms2d_renderbatch batch;
+  ms_renderbatch batch;
   ms_shader shader;
   ms_uniform u_proj, u_view;
   mat4s proj;

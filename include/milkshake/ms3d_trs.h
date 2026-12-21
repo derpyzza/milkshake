@@ -1,3 +1,12 @@
+/* milkshake/3D_trs.h
+ * 3D transform struct + associated functions.
+ * 
+ * Copyright (c) 2026 derpyzza
+ * 
+ * This file is released under the terms of the MIT license.
+ * Read LICENSE for more information.
+*/ 
+
 #pragma once
 #include "milkshake/milkshake.h"
 

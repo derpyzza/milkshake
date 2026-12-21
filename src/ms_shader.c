@@ -141,27 +141,27 @@ void ms_shader_set_value_v(ms_shader shader, ms_uniform loc, const void * data, 
 }
 
 void ms_shader_set_float_v (ms_shader shader, ms_uniform loc, float* data, isize count) {
-  ms_shader_set_value_v(shader, loc, (const void*)data, MS_Uniform_Float, count);
+  ms_shader_set_value_v(shader, loc, (const void*)data, count, MS_Uniform_Float);
 }
 
 void ms_shader_set_int_v (ms_shader shader, ms_uniform loc, int* data, isize count) {
-  ms_shader_set_value_v(shader, loc, (const void*)data, MS_Uniform_Int, count);
+  ms_shader_set_value_v(shader, loc, (const void*)data, count, MS_Uniform_Int);
 }
 
 void ms_shader_set_ivec4 (ms_shader shader, ms_uniform loc , ivec4s* data) {
-  ms_shader_set_value_v(shader, loc, (const void*)data, MS_Uniform_Int4, 1);
+  ms_shader_set_value_v(shader, loc, (const void*)data, 1, MS_Uniform_Int4);
 }
 
 void ms_shader_set_ivec4_v (ms_shader shader, ms_uniform loc , ivec4s* data, isize count) {
-  ms_shader_set_value_v(shader, loc, (const void*)data, MS_Uniform_Int4, count);
+  ms_shader_set_value_v(shader, loc, (const void*)data, count, MS_Uniform_Int4);
 }
 
 void ms_shader_set_vec4 (ms_shader shader, ms_uniform loc , vec4s* data) {
-  ms_shader_set_value_v(shader, loc, (const void*)data, MS_Uniform_Float4, 1);
+  ms_shader_set_value_v(shader, loc, (const void*)data, 1, MS_Uniform_Float4);
 }
 
 void ms_shader_set_vec4_v (ms_shader shader, ms_uniform loc , vec4s* data, isize count) {
-  ms_shader_set_value_v(shader, loc, (const void*)data, MS_Uniform_Float4, count);
+  ms_shader_set_value_v(shader, loc, (const void*)data, count, MS_Uniform_Float4);
 }
 
 void ms_shader_set_mat4(ms_shader shader, ms_uniform unif, mat4s *mat, bool transpose) {

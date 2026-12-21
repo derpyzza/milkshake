@@ -1,3 +1,12 @@
+/* milkshake/3D.h
+ * utility functions for 3D rendering.
+ * 
+ * Copyright (c) 2026 derpyzza
+ * 
+ * This file is released under the terms of the MIT license.
+ * Read LICENSE for more information.
+*/ 
+
 #pragma once
 #include "libderp/derp.h"
 #include "milkshake/milkshake.h"
@@ -192,3 +201,7 @@ ms_buffer ms3d_mesh_attach_buffer(ms3d_mesh *m, const ms_vertex_layout *layout, 
 void ms3d_mesh_draw(const ms3d_mesh *m, int instance_count);
 // UNIMPLEMENTED:
 void ms3d_mesh_destroy(ms3d_mesh *m);
+
+// these functions all require a ms_renderbuffer to function.
+// kinda weird i suppose, but idk how to handle this otherwise rn
+void ms3d_draw_plane(f32 x, f32 y, f32 z, f32 w, f32 h, uint colour);

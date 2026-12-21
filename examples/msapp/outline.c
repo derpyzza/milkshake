@@ -1,17 +1,17 @@
 #include "milkshake/milkshake.h"
 #include <SDL3/SDL_stdinc.h>
 #define MS_APP_IMPL
-#include <milkshake/ms_app.h>
-#include <milkshake/ms2d.h>
+#include "milkshake/ms_app.h"
+#include "milkshake/ms2d.h"
 #include "../common.h"
 
-#define SCR_W 128.0f
-#define SCR_H 128.0f
+#define SCR_W 400.0f
+#define SCR_H 400.0f
 #define WIN_W 800.0f
 #define WIN_H 800.0f
 
 struct {
-  ms2d_renderbatch batch;
+  ms_renderbatch batch;
   ms_framebuffer fbo;
   ms_texture screen;
   ms_shader shader;
@@ -78,21 +78,22 @@ void gameloop(void) {
   ms_shader_set_mat4(state.shader, state.u_view, &GLMS_MAT4_IDENTITY, false);
 
   // non-rotating
-  ms2d_rect_outlinepro((ms2d_rectangle){SCR_W/5,       SCR_H/3, 6, 6}, MS2D_ORIGIN_CENTER, 0,  2, MS_RED);
-  ms2d_rect_outlinepro((ms2d_rectangle){SCR_W/2,       SCR_H/3, 6, 6}, MS2D_ORIGIN_CENTER, 0, -2, MS_GREEN);
-  ms2d_rect_outlinepro((ms2d_rectangle){SCR_W-SCR_W/5, SCR_H/3, 6, 6}, MS2D_ORIGIN_CENTER, 0,  2, MS_RED);
-  ms2d_rect_outlinepro((ms2d_rectangle){SCR_W-SCR_W/5, SCR_H/3, 6, 6}, MS2D_ORIGIN_CENTER, 0, -2, MS_GREEN);
+  ms2d_rect_outlinepro((ms2d_rectangle){SCR_W/5,       SCR_H/3, 30, 30}, MS2D_ORIGIN_CENTER, 0,  10, MS_RED);
+  ms2d_rect_outlinepro((ms2d_rectangle){SCR_W/2,       SCR_H/3, 30, 30}, MS2D_ORIGIN_CENTER, 0, -10, MS_GREEN);
+  ms2d_rect_outlinepro((ms2d_rectangle){SCR_W-SCR_W/5, SCR_H/3, 30, 30}, MS2D_ORIGIN_CENTER, 0,  10, MS_RED);
+  ms2d_rect_outlinepro((ms2d_rectangle){SCR_W-SCR_W/5, SCR_H/3, 30, 30}, MS2D_ORIGIN_CENTER, 0, -10, MS_GREEN);
 
   // rotating
-  ms2d_rect_outlinepro((ms2d_rectangle){SCR_W/5,       SCR_H-SCR_H/3, 6, 6}, MS2D_ORIGIN_CENTER, state.t * spd,  2, MS_RED);
-  ms2d_rect_outlinepro((ms2d_rectangle){SCR_W/2,       SCR_H-SCR_H/3, 6, 6}, MS2D_ORIGIN_CENTER, state.t * spd, -2, MS_GREEN);
-  ms2d_rect_outlinepro((ms2d_rectangle){SCR_W-SCR_W/5, SCR_H-SCR_H/3, 6, 6}, MS2D_ORIGIN_CENTER, state.t * spd,  2, MS_RED);
-  ms2d_rect_outlinepro((ms2d_rectangle){SCR_W-SCR_W/5, SCR_H-SCR_H/3, 6, 6}, MS2D_ORIGIN_CENTER, state.t * spd, -2, MS_GREEN);
+  ms2d_rect_outlinepro((ms2d_rectangle){SCR_W/5,       SCR_H-SCR_H/3, 30, 30}, MS2D_ORIGIN_CENTER, state.t * spd,  10, MS_RED);
+  ms2d_rect_outlinepro((ms2d_rectangle){SCR_W/2,       SCR_H-SCR_H/3, 30, 30}, MS2D_ORIGIN_CENTER, state.t * spd, -10, MS_GREEN);
+  ms2d_rect_outlinepro((ms2d_rectangle){SCR_W-SCR_W/5, SCR_H-SCR_H/3, 30, 30}, MS2D_ORIGIN_CENTER, state.t * spd,  10, MS_RED);
+  ms2d_rect_outlinepro((ms2d_rectangle){SCR_W-SCR_W/5, SCR_H-SCR_H/3, 30, 30}, MS2D_ORIGIN_CENTER, state.t * spd, -10, MS_GREEN);
 
   ms2d_flush();
 
   // i really need to make this fbo business a lot less annoying
   ms_unbind_fbo();
+  glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
   glViewport(0, 0, WIN_W, WIN_H);
   ms_clear_colour(MS_PINK);
   glClear(GL_COLOR_BUFFER_BIT);

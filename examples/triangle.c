@@ -1,5 +1,5 @@
 #include <SDL3/SDL_events.h>
-#include <milkshake/milkshake.h>
+#include "milkshake/milkshake.h"
 
 const static dstr vert = dstr(
 "#version 330 core\n"

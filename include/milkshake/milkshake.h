@@ -444,6 +444,7 @@ typedef struct ms_vertex_layout {
 typedef struct ms_buffer {
 	u32 id;
 	ms_buffer_type type;
+	ms_buffer_usage usage;
 	isize size;
 } ms_buffer;
 
@@ -774,7 +775,7 @@ void ms_shader_set_vec4    (ms_shader, ms_uniform, vec4s*);
 void ms_shader_set_vec4_v  (ms_shader, ms_uniform, vec4s*, isize count);
 
 void ms_shader_set_value   ( ms_shader, ms_uniform loc, const void * data, ms_uniform_type val_type );
-void ms_shader_set_value_v ( ms_shader, ms_uniform loc, const void * data, isize count, enum ms_uniform_type val_type );
+void ms_shader_set_value_v ( ms_shader, ms_uniform loc, const void * data, isize count, ms_uniform_type val_type );
 
 void ms_shader_set_mat4    (ms_shader, ms_uniform, mat4s*, bool);
 void ms_shader_set_mat4_v  (ms_shader, ms_uniform, mat4s*, isize count, bool);
@@ -801,6 +802,7 @@ void ms_vao_attach_ebo(ms_vao vao, ms_buffer ebo);
 // if usage is any of the DYNAMIC_* types then data may be NULL
 ms_buffer ms_create_buffer(ms_buffer_type type, ms_buffer_usage usage, isize size, const void * data);
 void ms_buffer_update(ms_buffer buf, isize offset, isize size, const void * data);
+void ms_buffer_replace(ms_buffer buf, isize size, const void * data);
 void ms_destroy_buffer(ms_buffer buffer);
 
 // === FRAMEBUFFERS ===

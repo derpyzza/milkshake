@@ -37,7 +37,7 @@ main(void) {
   mat4s proj = glms_ortho( 0 , WINW , WINH , 0 , 0 , 10 );
 
   // NUM_SPRITES + 1 for the custom cursor sprite
-  ms2d_renderbatch batch = ms2d_new_renderbatch();
+  ms_renderbatch batch = ms2d_new_renderbatch();
   ms2d_bind_renderbatch(&batch);
 
   
@@ -128,7 +128,7 @@ main(void) {
         ) {
           spr.colour = 0xFF8888FF;
           overlap = true;
-          if(!grabbed) last_sprite = &sprites[i];
+          if(!grabbed) { last_sprite = &sprites[i]; }
         }
         ms2d_texrectv(tex, spr.pos, ball_size, spr.src, spr.colour);
       }

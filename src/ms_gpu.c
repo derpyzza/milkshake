@@ -204,6 +204,7 @@ ms_buffer ms_create_buffer(ms_buffer_type type, ms_buffer_usage usage, isize siz
 	ms_buffer out = {0};
 	out.size = size;
 	out.type = type;
+	out.usage = usage;
 
 	glGenBuffers(1, &out.id);
 	_bind_buf_safe(out);
@@ -255,6 +256,15 @@ void ms_vao_attach_vbo(int index, ms_vao vao, ms_buffer buffer, ms_vertex_layout
 			;
 		glVertexAttribDivisor(attr->loc, step);
 	}
+}
+
+void ms_buffer_replace(ms_buffer buf, isize size, const void * data) {
+  dassert(size <= buf.size, "Trying to upload larger sized buffer than is allocated");
+  GLenum type = _gl_buffer_type(buf.type);
+  _bind_buf_safe(buf);
+  // orphan
+  glBufferData(type, buf.size, NULL, _gl_buffer_usage(buf.usage));
+  glBufferSubData(type, 0, size, data);
 }
 
 void ms_buffer_update(ms_buffer buf, isize offset, isize size, const void * data) {

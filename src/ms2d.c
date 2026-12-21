@@ -8,12 +8,11 @@
  * no LLMS were used to write the code in this library.
 */ 
 
-#include "internal.h"
 #include "milkshake/milkshake.h"
 #include "milkshake/ms2d.h"
 
-static ms2d_renderbatch * cur_batch;
-static ms2d_drawmode cur_mode = MS2D_DRAWMODE_QUADS;
+// static ms_renderbatch * cur_batch;
+static ms_batchmode cur_mode = MS_BatchMode_Quads;
 
 ms_shader ms2d_sprite_shader(void) {
   // cache shader
@@ -27,220 +26,109 @@ ms_shader ms2d_sprite_shader(void) {
   return out;
 }
 
-ms_texture ms2d_default_texture(void) {
-  static bool init_texture = false;
-  static ms_texture out;
-  if(!init_texture) {
-    int col = 0xFFFFFFFF;
-    out = ms_create_texture(
-      1,         // width (px)
-      1,         // height(px)
-      GL_RGBA8,  // input format
-      GL_RGBA,   // output format
-      &col,      // pixel data
-      &(ms_sampler){
-        GL_CLAMP_TO_EDGE,
-        GL_CLAMP_TO_EDGE,
-        GL_NEAREST,
-        GL_NEAREST
-      }
-    );
-    init_texture = true;
-  }
+void ms2d_destroy_renderbatch(ms_renderbatch * batch) {
+  ms_destroy_renderbatch(batch);
+}
 
+void ms2d_bind_renderbatch(ms_renderbatch* batch) {
+  ms_renderbatch_bind(batch);
+}
+
+ms_renderbatch ms2d_new_renderbatch(void) {
+  return ms2d_create_renderbatch(MS2D_DEFAULT_QUADS, MS2D_DEFAULT_DRAWCALLS, def_allocator);
+}
+
+ms_renderbatch ms2d_create_renderbatch(isize num_quads, isize num_drawcalls, d_allocator alloc) {
+  ms_renderbatch out = ms_new_renderbatch(sizeof(sprite_vertex), MS2D_VERTLAYOUT_SPRITE, num_quads, num_drawcalls, alloc);
   return out;
 }
 
 
-
-void ms2d_bind_renderbatch(ms2d_renderbatch* batch) {
-  cur_batch = batch;
-}
-
-ms2d_renderbatch ms2d_new_renderbatch(void) {
-  return ms2d_create_renderbatch(MS2D_DEFAULT_QUADS, MS2D_DEFAULT_DRAWCALLS);
-}
-
-ms2d_renderbatch ms2d_create_renderbatch(isize num_quads, isize num_drawcalls) {
-  ms2d_renderbatch out = { 0 };
-  const isize num_verts = num_quads * 4;
-  const isize num_indices = num_quads * 6;
-
-  out.num_drawcalls = 1;
-
-  out.max_verts = num_verts;
-  out.max_drawcalls = num_drawcalls;
-
-  out.verts     = (sprite_vertex*)d_calloc(out.max_verts,     sizeof(sprite_vertex));
-  out.drawcalls = (ms2d_drawcall*)d_calloc(out.max_drawcalls, sizeof(ms2d_drawcall));
-
-  for(int i = 0; i < out.max_drawcalls; i++) {
-    ms2d_drawcall * call = &out.drawcalls[i];
-    call->mode = MS2D_DRAWMODE_QUADS;
-    call->texture = ms2d_default_texture();
-    call->num_verts = 0;
-    call->vert_align = 0;
-  }
-
-
-  out.vao = ms_create_vao();
-  out.vbo = ms_create_buffer(
-    MS_BufferType_Vertex,
-    MS_BufferUsage_DynamicDraw,
-    sizeof(sprite_vertex) * num_verts,
-    NULL
-  );
-
-  // preload indices
-  u32 indices[num_indices];
-  int offset = 0;
-  for (int i = 0; i < num_indices; i += 6) {
-    indices[i + 0] = offset + 0;
-    indices[i + 1] = offset + 1;
-    indices[i + 2] = offset + 2;
-    indices[i + 3] = offset + 2;
-    indices[i + 4] = offset + 3;
-    indices[i + 5] = offset + 0;
-    offset += 4;
-  }
-  
-  out.ebo = ms_create_buffer(
-    MS_BufferType_Index
-    , MS_BufferUsage_StaticDraw
-    , sizeof(indices)
-    , indices
-  );
-
-  ms_vao_attach_vbo(0, out.vao, out.vbo, MS2D_VERTLAYOUT_SPRITE);
-  ms_vao_attach_ebo(out.vao, out.ebo);
-
-  return out;
-}
-
-
-void ms2d_draw_mode(ms2d_drawmode mode) {
-  dassert(cur_batch != NULL, "no bound renderbuffers, please bind a renderbuffer with ms2d_bind_renderbuffer before trying to draw something");
+void ms2d_batchmode(ms_batchmode mode) {
+  // dassert(cur_batch != NULL, "no bound renderbuffers, please bind a renderbuffer with ms2d_bind_renderbuffer before trying to draw something");
   cur_mode = mode;
 }
 
+void ms2d_poly_submit(ms_batchmode mode, ms_texture tex, sprite_vertex * verts, uint num_verts) {
+  ms_renderbatch_submit_poly(mode, tex, (void*) verts, num_verts);
+}
+
 void ms2d_flush(void) {
-  dassert(cur_batch != NULL, "no bound renderbuffers, please bind a renderbuffer with ms2d_bind_renderbuffer before trying to draw something");
-  if( cur_batch->num_verts == 0 ) {
-    return;
-  }
-
-  ms_buffer_update(
-    cur_batch->vbo,
-    0,
-    cur_batch->num_verts * sizeof(sprite_vertex),
-    cur_batch->verts
-  );
-
-  for(int i = 0, offset = 0; i < cur_batch->num_drawcalls; i++) {
-    ms2d_drawcall * call = &cur_batch->drawcalls[i];
-    ms_bind_texture(call->texture);
-
-    if(call->mode == MS2D_DRAWMODE_LINES || call->mode == MS2D_DRAWMODE_TRIS) {
-      int prim_mode = call->mode == MS2D_DRAWMODE_LINES ? GL_LINES : GL_TRIANGLES;
-      ms_draw_arrays(cur_batch->vao, prim_mode, offset, call->num_verts);
-    } else {
-      ms_draw_elems(
-        cur_batch->vao,
-        GL_TRIANGLES,
-        GL_UNSIGNED_INT,
-        call->num_verts/4*6,
-        (const int*)(offset/4*6*sizeof(GLuint))
-      );
-    }
-
-    offset += call->num_verts + call->vert_align;
-  }
-
-  // reset state
-  for(int i = 0; i < cur_batch->max_drawcalls; i++) {
-    ms2d_drawcall * call = &cur_batch->drawcalls[i];
-    call->mode = MS2D_DRAWMODE_QUADS;
-    call->texture = ms2d_default_texture();
-    call->num_verts = 0;
-    call->vert_align = 0;
-  }
-
-  cur_batch->num_verts = 0;
-  cur_batch->num_drawcalls = 1;
+  ms_renderbatch_flush();
 }
 
 void ms2d_rect(f32 x, f32 y, f32 w, f32 h, uint colour) {
-  if(cur_mode != MS2D_DRAWMODE_QUADS) ms2d_draw_mode(MS2D_DRAWMODE_QUADS);
+  if(cur_mode != MS_BatchMode_Quads) ms2d_batchmode(MS_BatchMode_Quads);
   ms2d_rectangle r = { x, y, w, h };
   ms2d_rectpro(r, GLMS_VEC2_ZERO, 0, colour);
 }
 
 void ms2d_rectr(f32 x, f32 y, f32 w, f32 h, f32 rot, uint colour) {
-  if(cur_mode != MS2D_DRAWMODE_QUADS) ms2d_draw_mode(MS2D_DRAWMODE_QUADS);
+  if(cur_mode != MS_BatchMode_Quads) ms2d_batchmode(MS_BatchMode_Quads);
   ms2d_rectangle r = { x, y, w, h };
   ms2d_rectpro(r, GLMS_VEC2_ZERO, rot, colour);
 }
 
 void ms2d_rectv(vec2s pos, vec2s size, f32 rot, uint colour) {
-  if(cur_mode != MS2D_DRAWMODE_QUADS) ms2d_draw_mode(MS2D_DRAWMODE_QUADS);
+  if(cur_mode != MS_BatchMode_Quads) ms2d_batchmode(MS_BatchMode_Quads);
   ms2d_rectangle r = { pos.x, pos.y, size.x, size.y };
   ms2d_rectpro(r, GLMS_VEC2_ZERO, rot, colour);
 }
 
 void ms2d_rect_line  (f32 x, f32 y, f32 w, f32 h, uint colour) {
-  if(cur_mode != MS2D_DRAWMODE_LINES) ms2d_draw_mode(MS2D_DRAWMODE_LINES);
+  if(cur_mode != MS_BatchMode_Lines) ms2d_batchmode(MS_BatchMode_Lines);
   ms2d_rectangle r = { x, y, w, h };
   ms2d_rectpro(r, GLMS_VEC2_ZERO, 0, colour);
 }
 
 void ms2d_rect_liner (f32 x, f32 y, f32 w, f32 h, f32 rot, uint colour) {
-  if(cur_mode != MS2D_DRAWMODE_LINES) ms2d_draw_mode(MS2D_DRAWMODE_LINES);
+  if(cur_mode != MS_BatchMode_Lines) ms2d_batchmode(MS_BatchMode_Lines);
   ms2d_rectangle r = { x, y, w, h };
   ms2d_rectpro(r, GLMS_VEC2_ZERO, rot, colour);
 }
 
 void ms2d_rect_linev (vec2s pos, vec2s size, f32 rot, uint colour) {
-  if(cur_mode != MS2D_DRAWMODE_LINES) ms2d_draw_mode(MS2D_DRAWMODE_LINES);
+  if(cur_mode != MS_BatchMode_Lines) ms2d_batchmode(MS_BatchMode_Lines);
   ms2d_rectangle r = { pos.x, pos.y, size.x, size.y };
   ms2d_rectpro(r, GLMS_VEC2_ZERO, rot, colour);
 }
 
 void ms2d_rectpro(ms2d_rectangle dest, vec2s origin, f32 rot, uint colour) {
-  if(cur_mode != MS2D_DRAWMODE_QUADS) ms2d_draw_mode(MS2D_DRAWMODE_QUADS);
+  if(cur_mode != MS_BatchMode_Quads) ms2d_batchmode(MS_BatchMode_Quads);
   ms2d_rectangle src = { 0, 0, dest.w, dest.h };
-  ms2d_texrectpro(ms2d_default_texture(), dest, src, origin, rot, colour, false, false);
+  ms2d_texrectpro(ms_default_texture(), dest, src, origin, rot, colour, false, false);
 }
 
 void ms2d_texrect(ms_texture tex, ms2d_rectangle dest, ms2d_rectangle src, uint colour) {
-  if(cur_mode != MS2D_DRAWMODE_QUADS) ms2d_draw_mode(MS2D_DRAWMODE_QUADS);
+  if(cur_mode != MS_BatchMode_Quads) ms2d_batchmode(MS_BatchMode_Quads);
   ms2d_texrectpro(tex, dest, src, MS2D_ORIGIN_CENTER, 0.0f, colour, false, false);
 }
 
 void ms2d_texrectv(ms_texture tex, vec2s pos, vec2s size, ms2d_rectangle src, uint colour) {
-  if(cur_mode != MS2D_DRAWMODE_QUADS) ms2d_draw_mode(MS2D_DRAWMODE_QUADS);
+  if(cur_mode != MS_BatchMode_Quads) ms2d_batchmode(MS_BatchMode_Quads);
   ms2d_rectangle dest = {pos.x, pos.y, size.x, size.y };
   ms2d_texrectpro(tex, dest, src, MS2D_ORIGIN_CENTER, 0.0f, colour, false, false);
 }
 
 void ms2d_texrectvo(ms_texture tex, vec2s pos, vec2s size, ms2d_rectangle src, vec2s origin, uint colour) {
-  if(cur_mode != MS2D_DRAWMODE_QUADS) ms2d_draw_mode(MS2D_DRAWMODE_QUADS);
+  if(cur_mode != MS_BatchMode_Quads) ms2d_batchmode(MS_BatchMode_Quads);
   ms2d_rectangle dest = {pos.x, pos.y, size.x, size.y };
   ms2d_texrectpro(tex, dest, src, origin, 0.0f, colour, false, false);
 }
 
 void ms2d_texrectvr(ms_texture tex, vec2s pos, vec2s size, ms2d_rectangle src, f32 rot, uint colour) {
-  if(cur_mode != MS2D_DRAWMODE_QUADS) ms2d_draw_mode(MS2D_DRAWMODE_QUADS);
+  if(cur_mode != MS_BatchMode_Quads) ms2d_batchmode(MS_BatchMode_Quads);
   ms2d_rectangle dest = {pos.x, pos.y, size.x, size.y };
   ms2d_texrectpro(tex, dest, src, MS2D_ORIGIN_CENTER, rot, colour, false, false);
 }
 
 void ms2d_texrectr(ms_texture tex, ms2d_rectangle dest, ms2d_rectangle src, f32 rot, uint colour) {
-  if(cur_mode != MS2D_DRAWMODE_QUADS) ms2d_draw_mode(MS2D_DRAWMODE_QUADS);
+  if(cur_mode != MS_BatchMode_Quads) ms2d_batchmode(MS_BatchMode_Quads);
   ms2d_texrectpro(tex, dest, src, GLMS_VEC2_ZERO, rot, colour, false, false);
 }
 
 void ms2d_texrectw(ms_texture tex, vec2s pos, uint colour, bool flip_x, bool flip_y) {
-  if(cur_mode != MS2D_DRAWMODE_QUADS) ms2d_draw_mode(MS2D_DRAWMODE_QUADS);
+  if(cur_mode != MS_BatchMode_Quads) ms2d_batchmode(MS_BatchMode_Quads);
   ms2d_rectangle src = { 0, 0, tex.width, tex.height };
   ms2d_rectangle dest = { pos.x, pos.y, tex.width, tex.height };
   ms2d_texrectpro(tex, dest, src, GLMS_VEC2_ZERO, 0.0f, colour, flip_x, flip_y);
@@ -306,11 +194,11 @@ void ms2d_texrectpro(ms_texture tex, ms2d_rectangle dest, ms2d_rectangle src, ve
   }
 
   switch(cur_mode) {
-    case MS2D_DRAWMODE_QUADS: {
+    case MS_BatchMode_Quads: {
       ms2d_poly_submit(cur_mode, tex, verts, 4);
     } break;
 
-    case MS2D_DRAWMODE_LINES: {
+    case MS_BatchMode_Lines: {
       sprite_vertex lines[8] = {
         verts[0], verts[1],
         verts[1], verts[2],
@@ -318,15 +206,15 @@ void ms2d_texrectpro(ms_texture tex, ms2d_rectangle dest, ms2d_rectangle src, ve
         verts[3], verts[0]
       };
 
-      ms2d_poly_submit(MS2D_DRAWMODE_LINES, ms2d_default_texture(), lines, 8);
+      ms2d_poly_submit(MS_BatchMode_Lines, ms_default_texture(), lines, 8);
     } break;
 
-    case MS2D_DRAWMODE_TRIS: {
+    case MS_BatchMode_Tris: {
       sprite_vertex tris[6] = {
         verts[0], verts[1], verts[2],
         verts[0], verts[2], verts[3]
       };
-      ms2d_poly_submit(MS2D_DRAWMODE_TRIS, tex, tris, 6);
+      ms2d_poly_submit(MS_BatchMode_Tris, tex, tris, 6);
     } break;
   }
 }
@@ -416,11 +304,11 @@ void ms2d_rect_outlinepro(ms2d_rectangle r, vec2s origin, f32 rot, int thk, uint
 
 void ms2d_colquad  (vec2s a, vec2s b, vec2s c, vec2s d, uint colour) {
   ms2d_quad q = { a, b, c, d };
-  ms2d_texquad(ms2d_default_texture(), q, colour);
+  ms2d_texquad(ms_default_texture(), q, colour);
 }
 
 void ms2d_colquadq (ms2d_quad quad, uint colour) {
-  ms2d_texquad(ms2d_default_texture(), quad, colour);
+  ms2d_texquad(ms_default_texture(), quad, colour);
 }
 
 void ms2d_texquad  (ms_texture tex, ms2d_quad q, uint colour) {
@@ -510,47 +398,7 @@ void ms2d_circ_sec  (f32 x, f32 y, f32 r, f32 start_angle, f32 end_angle, int se
     v_idx++;
   }
 
-  ms2d_poly_submit(cur_mode, ms2d_default_texture(), verts, total_verts);
-}
-
-void ms2d_poly_submit(ms2d_drawmode mode, ms_texture tex, sprite_vertex* verts, uint num_verts) {
-  dassert(cur_batch != NULL, "no bound renderbuffers, please bind a renderbuffer with ms2d_bind_renderbuffer before trying to draw something");
-  // flush batch if the limit's been met
-  if(cur_batch->num_verts+num_verts >= cur_batch->max_verts) {
-    ms2d_flush();
-  }
-
-  // create a new draw call if either the mode or the texture have changed
-  // and do alignment stuff
-  ms2d_drawcall * call = &cur_batch->drawcalls[cur_batch->num_drawcalls-1];
-  if(call->mode != mode || call->texture.id != tex.id) {
-    // create new draw call
-    if (call->num_verts > 0) {
-      call->vert_align = (4 - (call->num_verts & 3)) & 3;
-
-      if(
-        cur_batch->num_drawcalls >= cur_batch->max_drawcalls ||
-        cur_batch->num_verts + call->vert_align + num_verts > cur_batch->max_verts
-      ) {
-        ms2d_flush();
-        call = &cur_batch->drawcalls[0];
-      } else {
-        cur_batch->num_verts += call->vert_align;
-        cur_batch->num_drawcalls++;
-        call = &cur_batch->drawcalls[cur_batch->num_drawcalls-1];
-      }
-    }
-    call->mode = mode;
-    call->texture = tex;
-  }
-
-  // submit vertices to buffer
-  for(int i = 0; i < num_verts; i++) {
-    cur_batch->verts[cur_batch->num_verts] = verts[i];
-    cur_batch->num_verts++;
-  }
-
-  call->num_verts += num_verts;
+  ms2d_poly_submit(cur_mode, ms_default_texture(), verts, total_verts);
 }
 
 ms2d_sprite ms2d_create_sprite(vec2s pos, vec2s size, vec2s tex_pos, vec2s tex_size) {
