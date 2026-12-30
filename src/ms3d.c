@@ -807,7 +807,7 @@ void load_mesh_data (struct mod_ctx ctx, ms_vertex_layout layout) {
                 case cgltf_primitive_type_lines:          dest.prim_type = MS_PrimMode_Lines;         break;
                 case cgltf_primitive_type_line_loop:      dest.prim_type = MS_PrimMode_LineLoop;      break;
                 case cgltf_primitive_type_line_strip:     dest.prim_type = MS_PrimMode_LineStrip;     break;
-                case cgltf_primitive_type_triangles:      dest.prim_type = MS_PrimMode_Triangle;      break;
+                case cgltf_primitive_type_triangles:      dest.prim_type = MS_PrimMode_Triangles;      break;
                 case cgltf_primitive_type_triangle_fan:   dest.prim_type = MS_PrimMode_TriangleFan;   break;
                 case cgltf_primitive_type_triangle_strip: dest.prim_type = MS_PrimMode_TriangleStrip; break;
                 default:

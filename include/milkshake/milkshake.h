@@ -75,10 +75,12 @@
 
 // {{ DEFINES
 #define MS_VERSION "0.0.0"
-#define MS_NAME_LEN 128     /* string length for name fields in structs to avoid having to allocate strings everywhere */
+
+#define MS_NAME_LEN 64     /* string length for name fields in structs to avoid having to allocate strings everywhere */
 #define MS_MAX_SHADER_LOCS 32  /* maximum uniform locations a shader can have */
 #define MS_MAX_SHADERS 64
 #define MS_MAX_VBOS 8
+#define MS_MAX_VERT_ATTRIBS 16
 
 // dynamic library exports are currently not implemented and won't be for
 // a little while, but i'm just leaving this here to remind myself that
@@ -248,7 +250,7 @@ typedef enum ms_draw_primitives {
   MS_PrimMode_Lines,
   MS_PrimMode_LineLoop,
   MS_PrimMode_LineStrip,
-  MS_PrimMode_Triangle,
+  MS_PrimMode_Triangles,
   MS_PrimMode_TriangleStrip,
   MS_PrimMode_TriangleFan,
 
@@ -263,15 +265,14 @@ typedef enum ms_poly_mode {
 } ms_poly_mode;
 
 typedef enum ms_texture_type {
-	MS_Texture2D,
-	MS_Texture3D,
-	MS_TextureCube,
-	MS_TextureCubeArray,
+	MS_Texture_2D,
+	MS_Texture_3D,
+	MS_Texture_Cube,
+	MS_Texture_CubeArray,
 
-	MS_TEXTURE_COUNT
+	MS_TEXTURETYPE_COUNT
 } ms_texture_type;
 
-// NOTE: Same problem as ms_draw_primitives
 typedef enum ms_buffer_type {
 	MS_BufferType_Invalid,
 	MS_BufferType_Vertex,
@@ -284,7 +285,6 @@ typedef enum ms_buffer_type {
 	MS_BUFFERTYPE_COUNT
 } ms_buffer_type;
 
-// NOTE: Same problem as ms_draw_primitives
 typedef enum ms_buffer_usage {
 	MS_BufferUsage_StaticDraw,
 	MS_BufferUsage_StaticRead,
@@ -321,6 +321,26 @@ typedef enum ms_vertex_step {
 	MS_VertStep_Count
 } ms_vertex_step;
 
+// NOTE:
+// these two ( filter and wrap ) are unused for now. however, later
+// i'd like to move to the more "modern" style of having separate
+// sampler objects and image objects, and no texture objects. so
+// these are being put here in preparation for that step
+typedef enum ms_filter {
+	MS_Filter_Nearest,
+	MS_Filter_Linear,
+
+	MS_Filter_COUNT
+} ms_filter;
+
+typedef enum ms_wrap {
+	MS_Wrap_Repeat,
+	MS_Wrap_ClampToEdge,
+	MS_Wrap_ClampToBorder,
+	MS_Wrap_MirroredRepeat,
+
+	MS_WRAP_COUNT
+} ms_wrap;
 // }} ENUMS
 
 // {{ TYPES

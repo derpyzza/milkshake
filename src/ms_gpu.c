@@ -5,7 +5,6 @@
  * This file is released under the terms of the MIT license.
  * Read LICENSE for more information.
  *
- * no LLMS were used to write the code in this library.
 */ 
 
 // ms_gpu.c:
@@ -29,7 +28,7 @@ static GLenum _gl_draw_prim(ms_draw_primitives prim) {
 		case MS_PrimMode_Lines: return GL_LINES; break;
 		case MS_PrimMode_LineLoop: return GL_LINE_LOOP; break;
 		case MS_PrimMode_LineStrip: return GL_LINE_STRIP; break;
-		case MS_PrimMode_Triangle: return GL_TRIANGLES; break;
+		case MS_PrimMode_Triangles: return GL_TRIANGLES; break;
 		case MS_PrimMode_TriangleStrip: return GL_TRIANGLE_STRIP; break;
 		case MS_PrimMode_TriangleFan: return GL_TRIANGLE_FAN; break;
 		default: {
@@ -67,6 +66,18 @@ static GLenum _gl_buffer_usage(ms_buffer_usage u) {
 		case MS_BufferUsage_DynamicCopy: return GL_DYNAMIC_COPY; break;
 		case MS_BufferUsage_DynamicRead: return GL_DYNAMIC_READ; break;
 
+		default:
+			return GL_INVALID_ENUM;
+		break;
+	}
+}
+
+static GLenum _gl_texture_type(ms_texture_type t) {
+	switch(t) {
+		case MS_Texture_2D: return GL_TEXTURE_2D; break;
+		case MS_Texture_3D: return GL_TEXTURE_3D; break;
+		case MS_Texture_Cube: return GL_TEXTURE_CUBE_MAP; break;
+		case MS_Texture_CubeArray: return GL_TEXTURE_CUBE_MAP_ARRAY; break;
 		default:
 			return GL_INVALID_ENUM;
 		break;

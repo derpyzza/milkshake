@@ -74,8 +74,6 @@ ms_create_texture(
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 	}
 
-	int levels = 1 + floor(log2(fmax(out.width, out.height)));
-
 	glTexImage2D(
 	  GL_TEXTURE_2D,
 	  0,

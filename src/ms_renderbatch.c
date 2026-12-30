@@ -119,12 +119,12 @@ void ms_renderbatch_flush(void) {
     ms_bind_texture(call->texture);
 
     if(call->mode == MS_BatchMode_Lines || call->mode == MS_BatchMode_Tris) {
-      int prim_mode = call->mode == MS_BatchMode_Lines ? MS_PrimMode_Lines : MS_PrimMode_Triangle;
+      int prim_mode = call->mode == MS_BatchMode_Lines ? MS_PrimMode_Lines : MS_PrimMode_Triangles;
       ms_draw_arrays(cur_batch->vao, prim_mode, offset, call->num_verts);
     } else {
       ms_draw_elems(
         cur_batch->vao,
-        MS_PrimMode_Triangle,
+        MS_PrimMode_Triangles,
         GL_UNSIGNED_INT,
         call->num_verts/4*6,
         (const int*)(offset/4*6*sizeof(GLuint))
